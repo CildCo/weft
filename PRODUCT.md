@@ -53,7 +53,7 @@ health are part of the same product model.
   parts of publishing, not edge cases.
 - Governed datasources intentionally restrict raw SQL surfaces.
 - Existing screens cover: auth, overview, datasources, catalog, pipelines,
-  legacy flows, API studio, dataset/metric studio, dashboards, apps,
+  pipelines, API studio, dataset/metric studio, dashboards, apps,
   workbench, grants, webhooks, files, quality, alerts, changes, users, audit,
   workspace branding and account security.
 
@@ -63,7 +63,7 @@ health are part of the same product model.
   current component base and may be deeply rethemed or progressively replaced,
   but product behavior and API contracts must be preserved.
 - Existing routes, permissions, Chinese labels and data semantics are product
-  truth; a visual redesign must not rename concepts or remove workflows.
+  truth; interface changes must not rename concepts or remove workflows.
 - Asset lifecycle: draft → approval → publish/rollback; pipelines also have
   cursor inspection/reset and bounded backfill.
 - Column masking, row policies and governed-datasource restrictions are real
@@ -77,7 +77,7 @@ health are part of the same product model.
 
 - Keep **Weft** as the product name.
 - Workspace branding (brand name, primary color, welcome copy, hidden menus) is
-  tenant-configurable; the redesign must leave room for that without letting
+  tenant-configurable; workspace branding must leave room for that without letting
   arbitrary colors destroy legibility.
 - Visual language should feel like an instrument for data work, not a generic
   admin template. Distinctive, but credible for an enterprise buyer.
@@ -103,6 +103,6 @@ health are part of the same product model.
 
 ## Accessibility & Inclusion
 
-No formal standard was confirmed. The redesign should meet WCAG 2.1 AA for
+No formal standard was confirmed. The console should meet WCAG 2.1 AA for
 contrast, focus visibility and keyboard reachability on core workflows, and
 must not rely on color alone for status.

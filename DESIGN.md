@@ -290,32 +290,31 @@ The system is flat at rest. Depth is conveyed by tonal layering and rules: Paper
 
 ## Shapes
 
-The form language is square, ruled, and planar. The default radius is `0px` for buttons, inputs, cards, panels, dialogs, drawers, tags, tables, tree nodes, code blocks, and the studio shell. The only recurring circle is the 6px status dot; a 6px fact key and an 8px exception mark are squares. The brand mark and avatar are 30px and 28px squares. Status dots are the only `50%` radius in the system.
+The form language is square, ruled, and planar. Layout planes (rail, top bar, tables, tree, canvas and studio shell) stay square. Controls and surfaces use a restrained radius scale: 6px for buttons, inputs, tags and segmented controls; 8px for cards and panels; 12px for dialogs and drawers. The only recurring circle is the 6px status dot; a 6px fact key and an 8px exception mark are squares. The brand mark and avatar are 30px and 28px squares. Status dots are the only `50%` radius in the system.
 
 Borders are 1px. Structural borders use Rule; internal dividers use Rule Soft. The 2px cobalt spine is the only line that is both colored and structural. The dashboard ledger uses a 1px rule background with 1px gaps, so the rules themselves create the cell division. A 1px dashed Rule Soft line is used for the column-lineage separator; that is the single dashed exception.
 
-Several legacy scoped views still declare 6px, 8px, 10px, or 12px radii. Global overrides force the visible surfaces back to 0, and those declarations are not tokens. Do not reintroduce them on new surfaces.
 
 ### Named Rules
-**The Square-Corner Rule.** Radius is `0` everywhere except circular status dots. If an Element Plus primitive defaults to a radius, the global override owns it; do not patch it locally with a new value.
+**The Restrained-Radius Rule.** Layout planes stay square. Controls use 6px, cards and panels 8px, dialogs and drawers 12px, and circular status dots are the only `50%` radius. If an Element Plus primitive defaults to a radius, the global token owns it; do not patch it locally with a new value.
 
 **The Rule-Not-Box Rule.** Reach for a 1px line before a new container. Use a rule to separate, a tonal step to group, and a border to enclose. Do not solve hierarchy by adding a rounded card or a shadow.
 
 ## Components
 
 ### Buttons
-- **Shape:** Square (0px radius), 1px border, no shadow, 120ms ease on background, border, and color.
+- **Shape:** 6px radius, 1px border, no shadow, 120ms ease on background, border, and color.
 - **Primary:** Cobalt background, white text, 32px minimum height, 0 12px padding, 12px/500 label. Hover is Cobalt Deep; pressed is Cobalt Ink. Used for the one confirming action in a toolbar or dialog.
 - **Default:** White background, Rule border, Ink text. Hover is Cobalt Wash with Cobalt text and a Cobalt border. This is the workhorse for refresh, cancel, and secondary tools.
 - **Link:** Transparent, no border, 11px Cobalt text, auto height. Hover darkens to Cobalt Deep and underlines with a 3px offset. Used inside table rows and panel headers.
 - **Small / Large:** Small is 26px tall with 0 9px padding and 11px text; large is 40px tall with 0 16px padding and 13px text. Disabled state is 0.42 opacity, not a color swap.
 
 ### Chips (Tags)
-- **Style:** Transparent background, 1px `currentColor` border, 0 radius, 10px/500 text, 1px 6px padding, 19px minimum height. The outline carries the state hue; the fill stays transparent so the tag reads as a stamp rather than a badge.
+- **Style:** Transparent background, 1px `currentColor` border, 6px radius, 12px/500 text, 1px 6px padding, 19px minimum height. The outline carries the state hue; the fill stays transparent so the tag reads as a stamp rather than a badge.
 - **State:** Success uses Signal Green, warning Signal Amber, danger Signal Red, info Muted, primary Cobalt. Tags are labels, not buttons; interactive tags only appear in catalog search hits.
 
 ### Cards / Containers
-- **Corner Style:** Square (0px).
+- **Corner Style:** 8px.
 - **Background:** Surface white on Paper; Grid Fill for table headers and studio canvas.
 - **Shadow Strategy:** None at rest; see Elevation & Depth.
 - **Border:** 1px Rule. Internal dividers use Rule Soft.
@@ -323,7 +322,7 @@ Several legacy scoped views still declare 6px, 8px, 10px, or 12px radii. Global 
 - **Headers:** Card and panel titles are 13px/600 with -0.01em tracking. A 10px muted sub-line sits 2px below. Section titles that need more weight use 16px/600 with a 1px Ink bottom rule.
 
 ### Inputs / Fields
-- **Style:** Surface white, 0 radius, 1px inset Rule shadow, 32px minimum height, 12px text, 11px muted field labels. The inset line is used instead of a border so the control keeps a crisp edge at any zoom.
+- **Style:** Surface white, 6px radius, 1px inset Rule shadow, 32px minimum height, 12px text, 11px muted field labels. The inset line is used instead of a border so the control keeps a crisp edge at any zoom.
 - **Focus:** 1px Cobalt inset plus the 3px 12% cobalt halo. Hover changes the inset line to Faint. Placeholder text is Muted.
 - **Error / Disabled:** Errors use the Element Plus alert/message language (Signal Red border and a pale red surface for error alerts). Disabled controls rely on Element Plus opacity; form items keep a 14px bottom margin.
 - **Form rhythm:** Labels sit above fields in the login and consumer forms; dense settings forms use a 90-110px left label column. Label text is 11px Muted with 4px bottom padding.
@@ -348,7 +347,7 @@ A 6px circle plus a 10px/500 label. Green for success/online, amber for running/
 The framed editor for pipelines, APIs, datasets, dashboards, and apps. It is `calc(100vh - 96px)` tall with 16px/20px margin, a 1px Rule border, and no radius. The 48px header holds a back link, inline title and cron inputs, a published/draft tag, and a wrapped action row (save, validate, preview, run, backfill, cursors, enable, publish, versions). The body is a three-column grid: 218px asset tree, flexible canvas, 318px config. The tree and config use white with 1px inner borders; the canvas uses Grid Fill. The 214px console closes the frame with a 1px top rule. Below 1180px the columns narrow to 180px / 1fr / 280px; below 900px the side panes hide and the shell becomes a single column.
 
 ### Overlays
-Dialogs, drawers, message boxes, and messages are square, 1px Rule, Surface white, and carry the single overlay shadow. Headers are 16px 20px with a 1px Rule bottom border; titles are 16px/600 with -0.015em tracking; bodies are 20px with 12px text; footers are 12px 20px with a Rule Soft top border. Drawers add a 1px Rule left border. Messages use the same square rule-and-shadow language; error, success, and warning messages take their state border. Alerts are square, 1px Rule, 10px 12px padding; error alerts use `#fff5f5` with `#fecaca`, info alerts use `#f8fafc`.
+Dialogs, drawers, message boxes, and messages use a 12px radius, 1px Rule, Surface white, and carry the single overlay shadow. Headers are 16px 20px with a 1px Rule bottom border; titles are 16px/600 with -0.015em tracking; bodies are 20px with 12px text; footers are 12px 20px with a Rule Soft top border. Drawers add a 1px Rule left border. Messages use the same square rule-and-shadow language; error, success, and warning messages take their state border. Alerts are square, 1px Rule, 10px 12px padding; error alerts use `#fff5f5` with `#fecaca`, info alerts use `#f8fafc`.
 
 ### Cobalt Spine Placements
 - Active rail item: 2px left `::before`, full item height. On mobile it becomes a 2px bottom edge.
@@ -363,7 +362,7 @@ Dialogs, drawers, message boxes, and messages are square, 1px Rule, Surface whit
 
 ### Do:
 - **Do** build structure with 1px rules: Rule for containers and major divisions, Rule Soft for internal rows. Use the ledger's 1px-gap rule grid for grouped numbers.
-- **Do** keep corners at 0 and the only circle at a 6px status dot.
+- **Do** keep layout planes square, use the 6/8/12 control scale, and keep the only circle at a 6px status dot.
 - **Do** use Cobalt as a line, a link, or a primary action; use Cobalt Wash for active and selected backgrounds. Keep it at roughly 10% of the screen or less.
 - **Do** keep the page title at 26px/650 with -0.035em tracking, section titles at 16px/600, and panel titles at 13px/600.
 - **Do** use tabular numerals for every operational number, and reserve mono for IDs, timestamps, cron, API paths, ports, and code.
@@ -374,11 +373,11 @@ Dialogs, drawers, message boxes, and messages are square, 1px Rule, Surface whit
 
 ### Don't:
 - **Don't** add a resting shadow to cards, panels, tables, stat cells, or studio panes. The only elevation shadow is the overlay `0 8px 22px rgba(17, 24, 39, 0.12)`.
-- **Don't** introduce a radius other than 0; legacy scoped 6/8/10/12px declarations are neutralized by global overrides and must not become new tokens.
+- **Don't** introduce radii outside the 6/8/12 scale, or apply the 12px overlay radius to controls.
 - **Don't** use monospace for prose, headings, navigation labels, or button text.
 - **Don't** add a second accent, a gradient, an icon-card grid, a floating rounded panel, or a hero-metric strip. The flat ledger is the alternative.
 - **Don't** use status color alone, and don't promote green/amber/red to decorative brand roles.
 - **Don't** let tenant branding bypass the contrast clamp or override radii, shadows, and rules.
-- **Don't** promote the Ops summary cards' 3px hue-coded left borders (`#3b82f6`, `#ef4444`, `#f59e0b`) into the system; that is legacy drift, and status belongs to the dot/tag tokens.
+- **Don't** promote the Ops summary cards' 3px hue-coded left borders (`#3b82f6`, `#ef4444`, `#f59e0b`) into the system; that is older drift, and status belongs to the dot/tag tokens.
 - **Don't** inflate builder type to 16px or add a separate mobile card shell to solve density or responsiveness.
 - **Don't** apply positive letter-spacing to Chinese headings; reserve tracking for uppercase Latin micro labels.

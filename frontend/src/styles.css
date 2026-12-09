@@ -909,7 +909,7 @@ a {
   }
 }
 
-/* Page containers inherit the flat ledger grammar even where legacy scoped
+/* Page containers inherit the flat ledger grammar even where older scoped
    styles still set a radius. */
 .card,
 .tree-card,

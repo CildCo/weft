@@ -115,7 +115,7 @@ Node palette: source, filter, select columns, rename, cast, join, aggregate, uni
 
 ## 11. Legacy module migration
 
-Version 2.0 removes the legacy integration-flow and SQL-interface modules. Upgrading converts every remaining flow into a data pipeline asset and every remaining interface into a data API asset, preserving schedules, keys and published state. A notification links to each migrated asset. Old bookmarks redirect to **Pipelines** and **Data APIs**.
+Version 2.0 removes the earlier integration-flow and SQL-interface modules. Upgrading converts every remaining flow into a data pipeline asset and every remaining interface into a data API asset, preserving schedules, keys and published state. A notification links to each migrated asset. Old bookmarks redirect to **Pipelines** and **Data APIs**.
 
 - Pipelines cover all copy, transformation, engine and scheduling work.
 - APIs cover SQL and visual queries, typed parameters, versioning, approval, call statistics and AK/SK access.
