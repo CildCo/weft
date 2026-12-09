@@ -87,21 +87,21 @@ async function loadLists() {
   if (lists.value) return lists.value;
   const names = ["datasets", "metrics", "models", "pipelines",
                  "dashboards", "apps", "apis"];
-  const results = await Promise.allSettled(
-    names.map((name) => api.get(`/${name}?page_size=200`)));
-  const data = {};
-  names.forEach((name, index) => {
-    const result = results[index];
-    const value = result.status === "fulfilled" ? result.value : null;
-    data[name] = Array.isArray(value) ? value : (value?.items || []);
-  });
+  lists.value = {};
+  await Promise.all(names.map(async (name) => {
+    try {
+      const value = await api.get(`/${name}?page_size=200`);
+      lists.value[name] = Array.isArray(value) ? value : (value?.items || []);
+    } catch {
+      lists.value[name] = [];
+    }
+  }));
   try {
-    data.jobs = await api.get("/ops/jobs?limit=100");
+    lists.value.jobs = await api.get("/ops/jobs?limit=100");
   } catch {
-    data.jobs = [];
+    lists.value.jobs = [];
   }
-  lists.value = data;
-  return data;
+  return lists.value;
 }
 
 function itemsFrom(list) {

@@ -203,7 +203,16 @@ def compile_visual(query, columns, params, limit_override=None,
 
     aliases = set()
     output_names = set()
-    select = query.get("select") or []
+    select = []
+    for item in query.get("select") or []:
+        if (isinstance(item, dict) and item.get("column") == "*"
+                and not item.get("agg")):
+            if joined:
+                raise CompileError(
+                    "select * is only allowed without joins")
+            select.extend({"column": column} for column in columns)
+        else:
+            select.append(item)
     if not select:
         raise CompileError("select requires at least one column")
     exprs = [_select_expr(x, base_alias, columns_map, joined, aliases,

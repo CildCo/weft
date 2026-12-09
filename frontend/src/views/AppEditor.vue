@@ -1744,9 +1744,10 @@ async function publish() {
   const ok = await save();
   if (!ok) return;
   try {
-    await api.applyChange("publish_app", id);
+    const result = await api.applyChange("publish_app", id);
     await load();
-    ElMessage.success(t("aedit.published"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("aedit.published"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }

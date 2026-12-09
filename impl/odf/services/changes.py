@@ -5,6 +5,16 @@ from odf.services.approval import verify_token
 from odf.services.audit import write_audit
 
 
+def actor_name(session, actor: str) -> str:
+    from odf.models import User
+    try:
+        user_id = int(actor)
+    except (TypeError, ValueError):
+        return str(actor)
+    user = session.get(User, user_id)
+    return user.username if user else str(actor)
+
+
 def propose(session, project_id: int, actor: str, action: str, target: int,
             payload: dict | None = None) -> ChangeRequest:
     c = ChangeRequest(project_id=project_id, actor=actor, action=action,
@@ -15,7 +25,7 @@ def propose(session, project_id: int, actor: str, action: str, target: int,
     session.refresh(c)
     from odf.services.notifications import notify
     notify(session, project_id, "approval", "新的变更申请：%s" % action,
-           "申请人：%s" % actor, "/changes")
+           "申请人：%s" % actor_name(session, actor), "/changes")
     return c
 
 

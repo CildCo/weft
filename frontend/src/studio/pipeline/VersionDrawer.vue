@@ -45,11 +45,12 @@ async function rollback(row) {
     await ElMessageBox.confirm(
       `${t("pver.rollbackToVersion")} ${row.version}${t("pver.question")}`,
       t("pver.confirmTitle"), { type: "warning" });
-    await api.applyChange("rollback_pipeline", props.assetId,
-                          { version: row.version });
+    const result = await api.applyChange("rollback_pipeline", props.assetId,
+                                         { version: row.version });
     await load();
     emit("changed");
-    ElMessage.success(t("pver.rolledBack"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("pver.rolledBack"));
   } catch (e) {
     if (e !== "cancel") ElMessage.error(errMsg(e));
   }

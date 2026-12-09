@@ -71,7 +71,9 @@ async function request(path, opts = {}) {
     } catch (e) {
       /* keep default */
     }
-    throw new Error(localizeError(msg));
+    const error = new Error(localizeError(msg));
+    error.status = r.status;
+    throw error;
   }
   if (r.status === 204) return null;
   const text = await r.text();
@@ -83,14 +85,23 @@ async function applyChange(action, target, payload = {}) {
     method: "POST",
     body: JSON.stringify({ project_id: getProject() || 1, action, target, payload }),
   });
-  const a = await request(`/changes/${c.id}/approve`, {
-    method: "POST",
-    body: "{}",
-  });
-  return request(
-    `/changes/${c.id}/apply?approval_token=${encodeURIComponent(a.approval_token)}`,
+  let approval;
+  try {
+    approval = await request(`/changes/${c.id}/approve`, {
+      method: "POST",
+      body: "{}",
+    });
+  } catch (error) {
+    if (error.status === 403) {
+      return { pending: true, change_id: c.id };
+    }
+    throw error;
+  }
+  const applied = await request(
+    `/changes/${c.id}/apply?approval_token=${encodeURIComponent(approval.approval_token)}`,
     { method: "POST", body: "{}" }
   );
+  return { pending: false, change_id: c.id, result: applied };
 }
 
 export const api = {
@@ -111,7 +122,9 @@ export const api = {
         const body = await r.json();
         if (body.detail) msg = body.detail;
       } catch (e) { /* keep default */ }
-      throw new Error(localizeError(msg));
+      const error = new Error(localizeError(msg));
+    error.status = r.status;
+    throw error;
     }
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
@@ -135,7 +148,9 @@ export const api = {
         const body = await r.json();
         if (body.detail) msg = body.detail;
       } catch (e) { /* keep default */ }
-      throw new Error(localizeError(msg));
+      const error = new Error(localizeError(msg));
+    error.status = r.status;
+    throw error;
     }
     return r.json();
   },
