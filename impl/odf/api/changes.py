@@ -6,7 +6,7 @@ from odf.db import get_session
 from odf.services.approval import issue_token
 from odf.services.auth import (claims_role, require_approver,
                                require_user)
-from odf.services.changes import (apply, list_changes, propose,
+from odf.services.changes import (actor_name, apply, list_changes, propose,
                                   withdraw as withdraw_change)
 
 router = APIRouter()
@@ -52,12 +52,14 @@ def changes(status: str | None = None, page: int = 1, page_size: int = 20,
             {"id": c.id, "action": c.action, "target": c.target,
              "target_name": _target_name(s, c.action, c.target),
              "status": c.status, "actor": c.actor,
+             "actor_name": actor_name(s, c.actor),
              "created_at": c.created_at.isoformat()}
             for c in out["items"]]
         return out
     return [{"id": c.id, "action": c.action, "target": c.target,
              "target_name": _target_name(s, c.action, c.target),
              "status": c.status, "actor": c.actor,
+             "actor_name": actor_name(s, c.actor),
              "created_at": c.created_at.isoformat()}
             for c in out]
 

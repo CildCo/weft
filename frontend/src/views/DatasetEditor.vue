@@ -442,9 +442,10 @@ async function publish() {
   const ok = await save();
   if (!ok) return;
   try {
-    await api.applyChange("publish_dataset", id);
+    const result = await api.applyChange("publish_dataset", id);
     await load();
-    ElMessage.success(t("ded.published"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("ded.published"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }

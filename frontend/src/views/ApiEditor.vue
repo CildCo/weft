@@ -218,7 +218,11 @@ async function validate() {
 
 async function test() {
   try {
-    const r = await api.post(`/apis/${id}/test`, { params: {} });
+    const r = enabled.value
+      ? await api.post(`/apis/${id}/test`, { params: {} })
+      : await api.post(`/apis/${id}/preview`, {
+          params: {}, content: content.value,
+        });
     ElMessage.success(t("aed.testSuccess").replace("{count}", r.row_count));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -229,9 +233,10 @@ async function publish() {
   try {
     const ok = await save();
     if (!ok) return;
-    await api.applyChange("publish_api", id);
+    const result = await api.applyChange("publish_api", id);
     await load();
-    ElMessage.success(t("aed.publishedMsg"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("aed.publishedMsg"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }

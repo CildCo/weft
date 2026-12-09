@@ -12,8 +12,8 @@ FILES = ROOT / "e2e_files"
 
 os.environ["ODF_DATABASE_URL"] = "sqlite:///" + str(DB)
 os.environ["ODF_JWT_SECRET"] = "e2e-secret-e2e-secret-e2e-secret"
-os.environ["ODF_FERNET_KEY"] = base64.urlsafe_b64encode(
-    os.urandom(32)).decode()
+os.environ.setdefault(
+    "ODF_FERNET_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
 os.environ["ODF_FILE_DIR"] = str(FILES)
 os.environ["ODF_FILE_SOURCE_ROOTS"] = str(FILES)
 

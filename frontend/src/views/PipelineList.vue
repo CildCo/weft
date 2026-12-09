@@ -103,7 +103,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
@@ -125,6 +125,8 @@ const canEdit = canWrite();
 const loading = ref(false);
 const runsOpen = ref(false);
 const runs = ref([]);
+const currentId = ref(0);
+let runsTimer = null;
 const currentName = ref("");
 const router = useRouter();
 const templateOpen = ref(false);
@@ -221,16 +223,37 @@ async function create() {
   }
 }
 
-async function openRuns(row) {
-  currentName.value = row.name;
-  runs.value = [];
-  runsOpen.value = true;
+function stopRunsPoll() {
+  if (runsTimer) {
+    clearInterval(runsTimer);
+    runsTimer = null;
+  }
+}
+
+async function loadRuns() {
+  if (!currentId.value) return;
   try {
-    runs.value = await api.get(`/pipelines/${row.id}/jobs`);
+    runs.value = await api.get(`/pipelines/${currentId.value}/jobs`);
   } catch (e) {
     ElMessage.error(errMsg(e));
   }
 }
+
+async function openRuns(row) {
+  stopRunsPoll();
+  currentId.value = row.id;
+  currentName.value = row.name;
+  runs.value = [];
+  runsOpen.value = true;
+  await loadRuns();
+  runsTimer = setInterval(loadRuns, 3000);
+}
+
+watch(runsOpen, (open) => {
+  if (!open) stopRunsPoll();
+});
+
+onBeforeUnmount(stopRunsPoll);
 
 function open(row) {
   router.push(`/pipelines/${row.id}`);

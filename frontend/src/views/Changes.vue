@@ -32,8 +32,11 @@
             <span class="muted"> #{{ row.target }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="actor" :label="t('changes.colActor')"
-                         width="130" />
+        <el-table-column :label="t('changes.colActor')" width="130">
+          <template #default="{ row }">
+            {{ row.actor_name || row.actor }}
+          </template>
+        </el-table-column>
         <el-table-column prop="status" :label="t('changes.colStatus')"
                          width="100">
           <template #default="{ row }">

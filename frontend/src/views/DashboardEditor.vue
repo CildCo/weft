@@ -722,9 +722,10 @@ async function publish() {
   const ok = await save();
   if (!ok) return;
   try {
-    await api.applyChange("publish_dashboard", id);
+    const result = await api.applyChange("publish_dashboard", id);
     await load();
-    ElMessage.success(t("dedit.published"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("dedit.published"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }

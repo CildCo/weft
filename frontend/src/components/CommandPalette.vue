@@ -87,20 +87,21 @@ async function loadLists() {
   if (lists.value) return lists.value;
   const names = ["datasets", "metrics", "models", "pipelines",
                  "dashboards", "apps", "apis"];
-  const results = await Promise.allSettled(
-    names.map((name) => api.get(`/${name}?page_size=200`)));
   const data = {};
-  names.forEach((name, index) => {
-    const result = results[index];
-    const value = result.status === "fulfilled" ? result.value : null;
-    data[name] = Array.isArray(value) ? value : (value?.items || []);
-  });
+  lists.value = data;
+  await Promise.all(names.map(async (name) => {
+    try {
+      const value = await api.get(`/${name}?page_size=200`);
+      data[name] = Array.isArray(value) ? value : (value?.items || []);
+    } catch {
+      data[name] = [];
+    }
+  }));
   try {
     data.jobs = await api.get("/ops/jobs?limit=100");
   } catch {
     data.jobs = [];
   }
-  lists.value = data;
   return data;
 }
 

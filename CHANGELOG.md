@@ -7,6 +7,21 @@ All notable changes are documented here. The format follows
 Public versioning restarted at 1.1.0; later releases follow semantic
 versioning. The git history remains available.
 
+## [1.2.1] - 2026-12-09
+
+### Fixed
+
+- Pipeline run history refreshes while its drawer is open instead of showing
+  the state from the moment it was opened.
+- Editors now see "submitted for approval" when publishing, and approvers see
+  the requester's username in the change list and notification.
+- API drafts can be tested before publishing; the test action previews the
+  current draft and published APIs keep the published test endpoint.
+- Visual datasets accept `select *` and expand the base table columns; joined
+  tables still require explicit columns.
+- The global search palette applies each list as it arrives instead of waiting
+  for every collection before showing results.
+
 ## [1.2.0] - 2026-12-09
 
 ### Engine authoring

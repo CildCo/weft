@@ -89,3 +89,16 @@ def test_output_source_map_uses_joined_table():
         "id": ("sales.orders", "id"),
         "customer": ("sales.customers", "name"),
     }
+
+
+def test_star_select_expands_base_columns():
+    sql, _ = compile_visual(
+        {"table": "demo_src", "select": [{"column": "*"}], "limit": 10},
+        ["id", "v"], {})
+    assert 'SELECT "id", "v"' in sql
+
+
+def test_star_select_rejects_joined_tables():
+    with pytest.raises(CompileError):
+        compile_visual(_join_query(select=[{"column": "*"}]),
+                       ["id"], {}, join_columns=JOIN_COLUMNS)

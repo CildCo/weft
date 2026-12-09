@@ -293,10 +293,11 @@ function preview() {
 async function publish() {
   try {
     await save();
-    await api.applyChange("publish_pipeline", id);
+    const result = await api.applyChange("publish_pipeline", id);
     publishDialog.value = false;
     await load();
-    ElMessage.success(t("ped.published"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("ped.published"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }
@@ -430,10 +431,11 @@ async function pollJob(jobId) {
 
 async function toggle() {
   try {
-    await api.applyChange(
+    const result = await api.applyChange(
       enabled.value ? "pause_pipeline" : "resume_pipeline", id);
     await load();
-    ElMessage.success(t("ped.updated"));
+    ElMessage.success(result && result.pending
+      ? t("common.submittedForApproval") : t("ped.updated"));
   } catch (e) {
     ElMessage.error(errMsg(e));
   }
