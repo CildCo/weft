@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -47,7 +47,7 @@ def test_api_stats_aggregate_days_and_keys():
                         errors=1, total_ms=400),
             ApiCallStat(day=today, api_id=a.id, ak="ak2", count=2,
                         errors=0, total_ms=100),
-            ApiCallStat(day=date(today.year, today.month, 1), api_id=a.id,
+            ApiCallStat(day=today - timedelta(days=30), api_id=a.id,
                         ak="ak1", count=10, errors=0, total_ms=1000),
         ])
         s.commit()
@@ -168,7 +168,7 @@ def test_engine_jobs_route_resolves_submitter():
                    headers={"Authorization":
                             "Bearer " + create_token(9903, PROJECT_ID)})
     assert r.status_code == 200
-    assert any(j["submitted_by"] == "engine-actor" for j in r.json())
+    assert any(j["submitted_by"] == "engine-actor" for j in r.json()["items"])
 
 
 def test_proposed_change_can_be_withdrawn():

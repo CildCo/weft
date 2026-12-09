@@ -3,6 +3,9 @@ import re
 AGGREGATES = {"sum", "count", "avg", "min", "max"}
 OPS = {"=", "!=", ">", ">=", "<", "<=", "in", "like", "is null",
        "is not null"}
+JOIN_TYPES = {"inner": "INNER JOIN", "left": "LEFT JOIN",
+              "right": "RIGHT JOIN", "full": "FULL JOIN"}
+MAX_JOINS = 8
 MAX_IN_VALUES = 100
 _ALIAS = re.compile(r"^\w+$", re.UNICODE)
 
@@ -36,6 +39,30 @@ def _column(name, columns):
     return quote_ident(name)
 
 
+def _split_ref(ref):
+    if not isinstance(ref, str) or not ref:
+        raise CompileError("column is required")
+    if "." in ref:
+        alias, column = ref.split(".", 1)
+        if not alias or not column:
+            raise CompileError("invalid column reference: %s" % ref)
+        return alias, column
+    return None, ref
+
+
+def _resolve_ref(ref, base_alias, columns_map, joined):
+    alias, column = _split_ref(ref)
+    if alias is None:
+        alias = base_alias
+    if alias not in columns_map:
+        raise CompileError("unknown table alias: %s" % alias)
+    if column not in columns_map[alias]:
+        raise CompileError("unknown column: %s" % ref)
+    if joined:
+        return "%s.%s" % (quote_ident(alias), quote_ident(column)), column
+    return quote_ident(column), column
+
+
 def _safe_key(name, binds):
     base = re.sub(r"\W", "_", str(name or "p"), flags=re.UNICODE)
     if not base or base[0].isdigit():
@@ -47,32 +74,42 @@ def _safe_key(name, binds):
     return key
 
 
-def _select_expr(item, columns, aliases):
+def _select_expr(item, base_alias, columns_map, joined, aliases,
+                 output_names):
     if not isinstance(item, dict):
         raise CompileError("select item must be an object")
-    col = item.get("column")
+    ref = item.get("column")
     agg = item.get("agg")
+    column = _split_ref(ref)[1]
     if agg:
         if agg not in AGGREGATES:
             raise CompileError("unsupported aggregate: %s" % agg)
-        if col == "*" and agg == "count":
+        if column == "*" and agg == "count":
             inner = "*"
         else:
-            inner = _column(col, columns)
+            inner = _resolve_ref(ref, base_alias, columns_map, joined)[0]
         expr = "%s(%s)" % (agg.upper(), inner)
     else:
-        expr = _column(col, columns)
+        expr = _resolve_ref(ref, base_alias, columns_map, joined)[0]
     alias = item.get("as")
     if alias:
         expr = "%s AS %s" % (expr, _alias(alias))
+        output_name = alias
+    else:
+        output_name = column
+    if output_name in output_names:
+        raise CompileError("duplicate output column: %s" % output_name)
+    output_names.add(output_name)
+    if alias:
         aliases.add(alias)
     return expr
 
 
-def _filter_expr(item, columns, params, binds):
+def _filter_expr(item, base_alias, columns_map, joined, params, binds):
     if not isinstance(item, dict):
         raise CompileError("filter must be an object")
-    col = _column(item.get("column"), columns)
+    ref = item.get("column")
+    col, column = _resolve_ref(ref, base_alias, columns_map, joined)
     op = item.get("op")
     if op not in OPS:
         raise CompileError("unsupported operator: %s" % op)
@@ -87,7 +124,7 @@ def _filter_expr(item, columns, params, binds):
         if value is None or value == "":
             return None
     else:
-        name = item.get("column")
+        name = column
         value = item.get("value")
     if op == "in":
         values = value if isinstance(value, list) else [value]
@@ -107,45 +144,112 @@ def _filter_expr(item, columns, params, binds):
     return "%s %s :%s" % (col, op.upper(), key)
 
 
-def compile_visual(query, columns, params, limit_override=None):
+def _joins_sql(query, base_alias, columns_map):
+    joins = query.get("joins") or []
+    if not isinstance(joins, list):
+        raise CompileError("joins must be an array")
+    if len(joins) > MAX_JOINS:
+        raise CompileError("at most %d joins are supported" % MAX_JOINS)
+    seen = {base_alias}
+    parts = []
+    for item in joins:
+        if not isinstance(item, dict):
+            raise CompileError("join must be an object")
+        kind = (item.get("type") or "inner").lower()
+        if kind not in JOIN_TYPES:
+            raise CompileError("unsupported join type: %s" % kind)
+        alias = item.get("alias")
+        if not isinstance(alias, str) or not _ALIAS.fullmatch(alias):
+            raise CompileError("invalid join alias: %s" % alias)
+        if alias in seen:
+            raise CompileError("duplicate table alias: %s" % alias)
+        seen.add(alias)
+        if alias not in columns_map:
+            raise CompileError("unknown join table: %s" % alias)
+        left, right = item.get("left"), item.get("right")
+        for ref in (left, right):
+            if "." not in str(ref or ""):
+                raise CompileError("join columns must be qualified")
+        left_sql, _ = _resolve_ref(left, base_alias, columns_map, True)
+        right_sql, _ = _resolve_ref(right, base_alias, columns_map, True)
+        parts.append("%s %s AS %s ON %s = %s" % (
+            JOIN_TYPES[kind], quote_table(item.get("table")),
+            quote_ident(alias), left_sql, right_sql))
+    return parts
+
+
+def compile_visual(query, columns, params, limit_override=None,
+                   join_columns=None):
     if not isinstance(query, dict):
         raise CompileError("query must be an object")
     if not query.get("table"):
         raise CompileError("table is required")
     columns = list(columns)
+    base_alias = query.get("alias") or "t"
+    if not isinstance(base_alias, str) or not _ALIAS.fullmatch(base_alias):
+        raise CompileError("invalid table alias: %s" % base_alias)
+    join_columns = {k: list(v) for k, v in (join_columns or {}).items()}
+    joins = query.get("joins") or []
+    joined = bool(joins)
+    columns_map = {base_alias: columns, **join_columns}
+    if joined:
+        aliases_seen = {base_alias}
+        for item in joins:
+            if isinstance(item, dict):
+                alias = item.get("alias")
+                if alias in aliases_seen:
+                    raise CompileError("duplicate table alias: %s" % alias)
+                aliases_seen.add(alias)
+
     aliases = set()
+    output_names = set()
     select = query.get("select") or []
     if not select:
         raise CompileError("select requires at least one column")
-    exprs = [_select_expr(x, columns, aliases) for x in select]
+    exprs = [_select_expr(x, base_alias, columns_map, joined, aliases,
+                          output_names) for x in select]
 
     binds = {}
     filters = []
     for f in query.get("filters") or []:
-        expr = _filter_expr(f, columns, params, binds)
+        expr = _filter_expr(f, base_alias, columns_map, joined, params, binds)
         if expr:
             filters.append(expr)
 
     group = query.get("group_by") or []
-    selected_plain = {x.get("column") for x in select
-                      if isinstance(x, dict) and not x.get("agg")}
-    for col in group:
-        if col not in columns:
-            raise CompileError("unknown column: %s" % col)
-        if col not in selected_plain:
-            raise CompileError("group_by column must be selected: %s" % col)
+    plain_refs = set()
+    plain_exprs = set()
+    for item in select:
+        if isinstance(item, dict) and not item.get("agg"):
+            ref = item.get("column")
+            if isinstance(ref, str):
+                plain_refs.add(ref)
+                plain_exprs.add(
+                    _resolve_ref(ref, base_alias, columns_map, joined)[0])
+    group_sql = []
+    for ref in group:
+        if not isinstance(ref, str):
+            raise CompileError("group_by column must be a string")
+        resolved, _ = _resolve_ref(ref, base_alias, columns_map, joined)
+        if ref not in plain_refs and resolved not in plain_exprs:
+            raise CompileError("group_by column must be selected: %s" % ref)
+        group_sql.append(resolved)
 
     order = []
     for item in query.get("order_by") or []:
         if not isinstance(item, dict):
             raise CompileError("order_by item must be an object")
-        col = item.get("column")
-        if col not in aliases and col not in columns:
-            raise CompileError("unknown order column: %s" % col)
+        ref = item.get("column")
+        if not isinstance(ref, str) or not ref:
+            raise CompileError("order column is required")
         direction = (item.get("dir") or "asc").lower()
         if direction not in ("asc", "desc"):
             raise CompileError("invalid order direction")
-        order.append("%s %s" % (quote_ident(col), direction.upper()))
+        if ref in aliases:
+            expr = quote_ident(ref)
+        else:
+            expr = _resolve_ref(ref, base_alias, columns_map, joined)[0]
+        order.append("%s %s" % (expr, direction.upper()))
 
     if limit_override is None:
         try:
@@ -160,12 +264,20 @@ def compile_visual(query, columns, params, limit_override=None):
     else:
         limit_sql = ""
 
-    sql = "SELECT %s FROM %s" % (", ".join(exprs),
-                                 quote_table(query["table"]))
+    if joined:
+        sql = "SELECT %s FROM %s AS %s" % (
+            ", ".join(exprs), quote_table(query["table"]),
+            quote_ident(base_alias))
+        join_parts = _joins_sql(query, base_alias, columns_map)
+        if join_parts:
+            sql += " " + " ".join(join_parts)
+    else:
+        sql = "SELECT %s FROM %s" % (", ".join(exprs),
+                                     quote_table(query["table"]))
     if filters:
         sql += " WHERE " + " AND ".join(filters)
-    if group:
-        sql += " GROUP BY " + ", ".join(quote_ident(c) for c in group)
+    if group_sql:
+        sql += " GROUP BY " + ", ".join(group_sql)
     if order:
         sql += " ORDER BY " + ", ".join(order)
     sql += limit_sql

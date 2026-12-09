@@ -1,15 +1,37 @@
 <template>
   <el-dialog :model-value="modelValue" :title="t('tpl.title')" width="680px"
              @update:model-value="close" @open="load">
+    <div class="market-bar">
+      <el-input v-model="query" size="small" clearable
+                :placeholder="t('tpl.search')" style="width: 240px" />
+      <div class="tag-row">
+        <button type="button" class="tag-chip"
+                :class="{ active: !activeTag }" @click="activeTag = ''">
+          {{ t("tpl.allTags") }}
+        </button>
+        <button v-for="tag in allTags" :key="tag" type="button"
+                class="tag-chip" :class="{ active: activeTag === tag }"
+                @click="activeTag = activeTag === tag ? '' : tag">
+          {{ tag }}
+        </button>
+      </div>
+    </div>
     <div class="tpl-grid">
-      <button v-for="item in templates" :key="item.id" type="button"
+      <button v-for="item in shown" :key="item.id" type="button"
               class="tpl-card" :class="{ active: selected === item.id }"
               @click="pick(item)">
+        <span class="kind">{{ item.type }}</span>
         <b>{{ text(item, 'title') }}</b>
         <span>{{ text(item, 'description') }}</span>
+        <span class="tags">
+          <el-tag v-for="tag in item.tags || []" :key="tag" size="small"
+                  type="info">{{ tag }}</el-tag>
+        </span>
       </button>
     </div>
-    <el-form v-if="selected" label-width="120px" class="tpl-form">
+    <el-empty v-if="!shown.length" :description="t('tpl.empty')"
+              :image-size="48" />
+    <el-form v-if="selected" label-width="96px" class="tpl-form">
       <el-form-item :label="t('tpl.name')">
         <el-input v-model="form.name" />
       </el-form-item>
@@ -67,6 +89,8 @@ const emit = defineEmits(["update:modelValue", "created"]);
 const templates = ref([]);
 const datasources = ref([]);
 const selected = ref("");
+const query = ref("");
+const activeTag = ref("");
 const saving = ref(false);
 const form = reactive({
   name: "", datasource_id: null, table: "", schema_name: "",
@@ -75,6 +99,26 @@ const form = reactive({
 
 const isData = computed(() =>
   ["model", "pipeline"].includes(props.mode));
+const allTags = computed(() => {
+  const seen = new Set();
+  for (const item of templates.value) {
+    for (const tag of item.tags || []) seen.add(tag);
+  }
+  return [...seen];
+});
+const shown = computed(() => {
+  const needle = query.value.trim().toLowerCase();
+  return templates.value.filter((item) => {
+    if (activeTag.value && !(item.tags || []).includes(activeTag.value)) {
+      return false;
+    }
+    if (!needle) return true;
+    return [item.title, item.title_en, item.description,
+            item.description_en, ...(item.tags || [])]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(needle));
+  });
+});
 const sourceOptions = computed(() => datasources.value.filter(
   (d) => d.capabilities && (props.mode === "pipeline"
     ? d.capabilities.source : d.capabilities.query)));
@@ -106,6 +150,9 @@ function pick(item) {
   form.name = text(item, "title");
 }
 
+const selectedItem = computed(
+  () => templates.value.find((item) => item.id === selected.value) || null);
+
 async function submit() {
   if (isData.value && (!form.datasource_id || !form.table)) {
     ElMessage.error(t("tpl.required"));
@@ -134,12 +181,27 @@ async function submit() {
 </script>
 
 <style scoped>
+.market-bar { display: flex; flex-direction: column; gap: 8px;
+              margin-bottom: 12px; }
+.tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag-chip { border: 1px solid var(--odf-rule-soft);
+            background: var(--odf-surface);
+            color: var(--odf-muted); border-radius: var(--radius-sm);
+            padding: 1px 10px; font-size: var(--text-xs); cursor: pointer; }
+.tag-chip.active { border-color: var(--odf-accent);
+                   color: var(--odf-accent);
+                   background: var(--odf-accent-soft, var(--odf-accent-soft)); }
 .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
             margin-bottom: 14px; }
-.tpl-card { text-align: left; border: 1px solid #e5e7eb; border-radius: 8px;
-            background: #fff; padding: 10px 12px; cursor: pointer;
-            display: flex; flex-direction: column; gap: 4px; }
-.tpl-card b { font-size: 13px; color: #0f172a; }
-.tpl-card span { font-size: 12px; color: #64748b; }
-.tpl-card.active { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb33; }
+.tpl-card { text-align: left; border: 1px solid var(--odf-rule-soft);
+            border-radius: 8px; background: var(--odf-surface);
+            padding: 10px 12px; cursor: pointer; display: flex;
+            flex-direction: column; gap: 4px; }
+.tpl-card b { font-size: var(--text-sm); color: var(--odf-ink); }
+.tpl-card span { font-size: var(--text-xs); color: var(--odf-muted); }
+.tpl-card .kind { font-size: var(--text-xs); text-transform: uppercase;
+                  color: var(--odf-accent); }
+.tpl-card .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.tpl-card.active { border-color: var(--odf-accent);
+                   box-shadow: 0 0 0 1px var(--odf-accent); }
 </style>

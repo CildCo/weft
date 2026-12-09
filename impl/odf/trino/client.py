@@ -1,6 +1,7 @@
+import json
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from urllib.parse import unquote, urlparse
 
@@ -26,6 +27,12 @@ def literal(value) -> str:
         return repr(value)
     if isinstance(value, Decimal):
         return str(value)
+    if isinstance(value, (bytes, bytearray)):
+        return "X'" + bytes(value).hex() + "'"
+    if isinstance(value, time):
+        return "'" + value.isoformat() + "'"
+    if isinstance(value, dict):
+        return literal(json.dumps(value, ensure_ascii=False, default=str))
     if isinstance(value, (str, date, datetime)):
         text = value.isoformat() if not isinstance(value, str) else value
         return "'" + text.replace("'", "''") + "'"

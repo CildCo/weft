@@ -3,7 +3,7 @@ export function emptyContent() {
     mode: "visual",
     query: {
       datasource_id: null, table: "", select: [], filters: [],
-      group_by: [], order_by: [], limit: 1000,
+      group_by: [], order_by: [], joins: [], limit: 1000,
     },
     sql: "",
     params: [],
@@ -20,6 +20,7 @@ export function normalizeContent(c) {
   out.query.filters = out.query.filters || [];
   out.query.group_by = out.query.group_by || [];
   out.query.order_by = out.query.order_by || [];
+  out.query.joins = out.query.joins || [];
   out.sql = out.sql || "";
   return out;
 }

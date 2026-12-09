@@ -60,5 +60,5 @@ watch(() => props.assetId, () => {
 
 <style scoped>
 .lineage-body { min-height: 200px; }
-.section-title { margin: 18px 0 8px; font-weight: 600; font-size: 13px; }
+.section-title { margin: 18px 0 8px; font-weight: 600; font-size: var(--text-sm); }
 </style>

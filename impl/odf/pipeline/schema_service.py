@@ -48,7 +48,7 @@ def content_schemas(session, content, project_id=0):
                     raise ValueError(
                         "datasource for node %s is outside the project" % nid)
                 schema = inputs[0].schema if inputs else []
-                if supports(ds.kind, "metadata"):
+                if supports(ds.kind, "metadata") and not config.get("create"):
                     target = {c["name"] for c in table_column_info(
                         session, ds, config.get("table"))}
                     missing = [c.name for c in schema if c.name not in target]

@@ -1,13 +1,18 @@
 <template>
-  <div class="public" :class="{ embed }">
-    <header v-if="!embed" class="head">
-      <div class="brand">W</div>
-      <div class="name">{{ view?.name || t("aed.shareContent") }}</div>
+  <run-shell name="public-share"
+             :title="view?.name || t('aed.shareContent')"
+             backless standalone :headerless="embed">
+    <template #prefix>
+      <div v-if="!embed" class="brand">W</div>
+    </template>
+    <template #status>
       <el-tag size="small" type="info">{{ t("aed.readonlyShare") }}</el-tag>
-      <div class="spacer" />
+    </template>
+    <template #actions>
       <el-button v-if="view" size="small" :loading="loading"
                  @click="refresh">{{ t("aed.refresh") }}</el-button>
-    </header>
+    </template>
+    <div class="public" :class="{ embed }">
 
     <div v-if="error" class="error">
       <el-result icon="warning" :title="t('aed.linkUnavailable')"
@@ -34,7 +39,8 @@
                         :params="paramValues"
                         @update:params="setParams" @refresh="refresh" />
     </main>
-  </div>
+    </div>
+  </run-shell>
 </template>
 
 <script setup>
@@ -43,6 +49,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref,
 import { useRoute } from "vue-router";
 import AppRuntime from "../studio/app/AppRuntime.vue";
 import DashboardRuntime from "../studio/dashboard/DashboardRuntime.vue";
+import RunShell from "../components/shell/RunShell.vue";
 import { t } from "../i18n";
 import { rolesAllow } from "../studio/app/bindings";
 
@@ -214,11 +221,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .public { min-height: 100vh; background: var(--odf-paper); color: var(--odf-ink); }
 .head { height: 56px; display: flex; align-items: center; gap: 10px;
-        padding: 0 20px; background: #fff; border-bottom: 1px solid var(--odf-rule); }
+        padding: 0 20px; background: var(--odf-surface); border-bottom: 1px solid var(--odf-rule); }
 .brand { width: 30px; height: 30px; background: var(--odf-ink);
-         color: #fff; display: grid; place-items: center; font-size: 11px;
+         color: var(--odf-surface); display: grid; place-items: center; font-size: var(--text-xs);
          font-weight: 650; border-bottom: 2px solid var(--odf-accent); }
-.name { font-size: 15px; font-weight: 600; color: var(--odf-ink); }
+.name { font-size: var(--text-sm); font-weight: 600; color: var(--odf-ink); }
 .spacer { flex: 1; }
 .body { max-width: 1200px; margin: 0 auto; padding: 16px; }
 .tabs { margin-bottom: 10px; }

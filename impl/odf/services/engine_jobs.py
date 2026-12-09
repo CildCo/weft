@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import re
 
@@ -74,7 +75,22 @@ def spark_spec_from(name: str, spec: dict, settings=None) -> JobSpec:
         namespace=spec.get("namespace") or None,
         volumes=volumes,
         volume_mounts=mounts,
+        language=spec.get("language") or "",
+        code=spec.get("code") or "",
+        main_class=spec.get("main_class") or "",
     )
+
+
+def _cleanup_code(job):
+    spec = job.spec_json or {}
+    if not (spec.get("code") or "").strip():
+        return
+    try:
+        _spark_engine().delete_code_config(
+            job.name, namespace=spec.get("namespace"))
+    except Exception as error:
+        _log.warning("could not remove the code configmap for job %s: %s",
+                     job.name, error)
 
 
 def _audit(session, job, action, detail=None):
@@ -164,8 +180,13 @@ def submit_job(session, project_id, engine, name, spec, actor,
         else:
             job.status = JobStatus.RUNNING.value
         session.commit()
-        _audit(session, job, "engine_job_submitted",
-               {"attempts": job.attempts})
+        detail = {"attempts": job.attempts}
+        code = (job.spec_json or {}).get("code") or ""
+        if job.engine == "spark" and code.strip():
+            detail["language"] = (job.spec_json or {}).get("language") or ""
+            detail["code_sha256"] = hashlib.sha256(
+                code.encode("utf-8")).hexdigest()
+        _audit(session, job, "engine_job_submitted", detail)
         _count(job.status)
         return job
 
@@ -176,6 +197,7 @@ def submit_job(session, project_id, engine, name, spec, actor,
     job.error = reason
     job.finished_at = _now()
     session.commit()
+    _cleanup_code(job)
     _audit(session, job, "engine_job_failed",
            {"attempts": job.attempts, "error": job.error})
     _count(job.status)
@@ -209,6 +231,7 @@ def sync_job(session, job):
         job.status = JobStatus.RUNNING.value
     session.commit()
     if job.status in TERMINAL:
+        _cleanup_code(job)
         _audit(session, job, "engine_job_finished",
                {"status": job.status, "error": job.error or ""})
         _count(job.status)
@@ -235,6 +258,7 @@ def cancel_job(session, job, actor):
     job.finished_at = _now()
     job.synced_at = _now()
     session.commit()
+    _cleanup_code(job)
     write_audit(session, actor, "engine_job_cancelled", str(job.id),
                 {"name": job.name, "engine": job.engine})
     _count(job.status)
@@ -266,14 +290,21 @@ def get_job(session, project_id, job_id):
     return job
 
 
-def list_jobs(session, project_id, status=None, engine=None, limit=100):
+def list_jobs(session, project_id, status=None, engine=None, limit=100,
+              page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
     query = session.query(EngineJob).filter_by(project_id=project_id)
     if status:
         query = query.filter(EngineJob.status == status)
     if engine:
         query = query.filter(EngineJob.engine == engine)
-    return (query.order_by(EngineJob.id.desc())
-            .limit(max(1, min(int(limit), 500))).all())
+    ordered = query.order_by(EngineJob.id.desc())
+    if page is None:
+        return ordered.limit(max(1, min(int(limit), 500))).all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def sync_due(session, limit=20):

@@ -75,20 +75,31 @@ def add_dependency(session, project_id, downstream_type, downstream_id,
     return row
 
 
-def list_dependencies(session, project_id):
-    rows = (session.query(JobDependency).filter_by(project_id=project_id)
-            .order_by(JobDependency.id).all())
-    return [{"id": row.id,
-             "downstream_type": row.downstream_type,
-             "downstream_id": row.downstream_id,
-             "downstream_name": _name(session, project_id,
-                                      row.downstream_type,
-                                      row.downstream_id),
-             "upstream_type": row.upstream_type,
-             "upstream_id": row.upstream_id,
-             "upstream_name": _name(session, project_id, row.upstream_type,
-                                    row.upstream_id)}
-            for row in rows]
+def list_dependencies(session, project_id, page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
+    query = session.query(JobDependency).filter_by(project_id=project_id)
+    ordered = query.order_by(JobDependency.id)
+    if page is None:
+        rows = ordered.all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    out = [{"id": row.id,
+            "downstream_type": row.downstream_type,
+            "downstream_id": row.downstream_id,
+            "downstream_name": _name(session, project_id,
+                                     row.downstream_type,
+                                     row.downstream_id),
+            "upstream_type": row.upstream_type,
+            "upstream_id": row.upstream_id,
+            "upstream_name": _name(session, project_id, row.upstream_type,
+                                   row.upstream_id)}
+           for row in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def delete_dependency(session, project_id, dependency_id):

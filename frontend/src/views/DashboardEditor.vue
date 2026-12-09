@@ -1,31 +1,54 @@
 <template>
-  <div class="dash-page">
-    <div class="head">
-      <el-button link @click="$router.push('/dashboards')":aria-label="t('common.back')">←</el-button>
-      <el-input v-model="name" size="small" style="width: 220px"
-                @change="rename" />
-      <el-tag size="small" :type="published ? 'success' : 'info'">
-        {{ published ? t("dedit.published") : t("dedit.draft") }}
-      </el-tag>
-      <favorite-button type="dashboard" :id="id" />
-      <div class="spacer" />
-      <history-controls :can-undo="canUndo" :can-redo="canRedo"
-                        @undo="history.undo" @redo="history.redo" />
-      <el-button size="small" @click="save()">{{ t("dedit.save") }}</el-button>
-      <el-button size="small" @click="validate">{{ t("dedit.validate") }}</el-button>
-      <el-button size="small" :loading="loadingData" @click="refresh">{{ t("dedit.refreshData") }}</el-button>
-      <el-button size="small" type="primary" @click="publish">{{ t("dedit.publish") }}</el-button>
-      <el-button size="small" @click="versionsOpen = true">{{ t("dedit.versions") }}</el-button>
-      <el-button size="small" @click="lineageOpen = true">{{ t("lin.button") }}</el-button>
-      <el-button size="small" @click="governanceOpen = true">{{ t("gov.button") }}</el-button>
-      <el-button size="small" @click="reportOpen = true">{{ t("report.button") }}</el-button>
-      <el-button size="small" :disabled="!published"
-                 @click="$router.push(`/dashboards/${id}/run`)">
-        {{ t("dedit.run") }}
-      </el-button>
-      <ShareDialog kind="dashboards" :asset-id="id"
-                   :published="published" />
-    </div>
+  <studio-shell raw name="dashboard-editor">
+    <div class="dash-editor">
+    <page-toolbar>
+      <template #left>
+        <el-button link @click="$router.push('/dashboards')"
+                   :aria-label="t('common.back')">←</el-button>
+        <el-input v-model="name" size="small"
+                  :aria-label="t('dash.name')"
+                  style="width: 220px" @change="rename" />
+        <el-tag size="small" :type="published ? 'success' : 'info'">
+          {{ published ? t("dedit.published") : t("dedit.draft") }}
+        </el-tag>
+          <save-state :dirty="draftDirty" :saving="draftSaving"
+                      :saved="draftSaved" />
+        <favorite-button type="dashboard" :id="id" />
+      </template>
+      <template #center>
+        <el-radio-group v-model="device" size="small">
+          <el-radio-button value="desktop">{{ t("device.desktop") }}</el-radio-button>
+          <el-radio-button value="mobile">{{ t("device.mobile") }}</el-radio-button>
+        </el-radio-group>
+        <span v-if="dataGeneratedAt" class="freshness">
+          {{ t("fresh.asOf").replace("{time}", dataTime) }}
+          <el-tag v-if="dataCached" size="small" type="info">
+            {{ t("fresh.cached") }}
+          </el-tag>
+        </span>
+      </template>
+      <template #right>
+        <history-controls :can-undo="canUndo" :can-redo="canRedo"
+                          @undo="history.undo" @redo="history.redo" />
+        <selection-toolbar v-if="selectedIds.length && !previewing"
+                           :count="selectedIds.length"
+                           :can-paste="clipboardHas"
+                           @duplicate="duplicateSelected"
+                           @copy="copySelected" @paste="pasteClipboard"
+                           @delete="removeSelected" />
+        <el-button size="small" :type="previewing ? 'warning' : ''"
+                   @click="previewing = !previewing">
+          {{ previewing ? t("edit.design") : t("edit.preview") }}
+        </el-button>
+        <el-button size="small" @click="save()">{{ t("dedit.save") }}</el-button>
+        <el-button size="small" type="primary" @click="impactOpen = true">
+          {{ t("dedit.publish") }}
+        </el-button>
+        <action-menu :items="headerActions" @command="onHeaderCommand" />
+      </template>
+    </page-toolbar>
+    <share-dialog ref="shareRef" kind="dashboards" :asset-id="id"
+                  :published="published" hide-trigger />
 
     <div class="body">
       <aside class="palette">
@@ -52,9 +75,12 @@
           {{ t("dedit.addParam") }}
         </el-button>
         <p class="hint">{{ t("dedit.dragHint") }}</p>
+        <layers-panel :items="content.widgets" :selected-ids="selectedIds"
+                      @select="selectWidgetById"
+                      @reorder="reorderWidget" @move="moveWidget" />
       </aside>
 
-      <main class="canvas">
+      <main class="canvas" tabindex="0" :aria-label="t('menu.dashboards')">
         <DashboardFilters :params="content.params || []"
                           :value="paramValues"
                           @update:value="setParams"
@@ -62,10 +88,13 @@
         <DashboardGrid :widgets="content.widgets" :data="data"
                        :columns="content.columns"
                        :row-height="content.row_height"
-                       :selected-id="selected?.id || ''"
+                       :selected-ids="previewing ? [] : selectedIds"
+                       :readonly="previewing"
+                       :stacked="device === 'mobile' ? true : null"
                        drillable
-                       @select="selectWidget" @change="dirty = true"
-                       @drag-start="history.pause"
+                       @select="selectWidget" @select-many="selectMany"
+                       @change="dirty = true"
+                       @drag-start="onDragStart"
                        @change-end="onCanvasChangeEnd"
                        @filter="onFilter" @drill="onDrill" />
       </main>
@@ -74,226 +103,22 @@
         <template v-if="selected">
           <div class="config-head">
             <h4>{{ selected.type }} {{ t("dedit.configSuffix") }}</h4>
-            <el-button link type="danger" @click="removeWidget">{{ t("dedit.delete") }}</el-button>
+            <el-button link type="danger" @click="removeSelected">{{ t("dedit.delete") }}</el-button>
           </div>
-          <el-form label-width="76px" size="small">
-            <el-form-item :label="t('dedit.title')">
-              <el-input v-model="selected.title" />
-            </el-form-item>
-            <template v-if="selected.type !== 'text'">
-              <el-form-item :label="t('dedit.filter')">
-                <div class="filter-list">
-                  <div v-for="(f, i) in selected.filters || []" :key="i"
-                       class="filter-row">
-                    <el-select v-model="f.column" size="small" filterable
-                               allow-create :placeholder="t('dedit.column')"
-                               style="width: 96px">
-                      <el-option v-for="c in filterColumns" :key="c"
-                                 :value="c" :label="c" />
-                    </el-select>
-                    <el-select v-model="f.op" size="small"
-                               style="width: 82px">
-                      <el-option v-for="op in ops" :key="op" :value="op"
-                                 :label="op" />
-                    </el-select>
-                    <el-select v-model="f.param" size="small"
-                               :placeholder="t('dedit.param')" style="width: 84px">
-                      <el-option v-for="p in content.params" :key="p.name"
-                                 :value="p.name" :label="p.name" />
-                    </el-select>
-                    <el-button link type="danger" size="small"
-                               @click="removeFilter(i)":aria-label="t('common.remove')">×</el-button>
-                  </div>
-                  <el-button link size="small"
-                             :disabled="!content.params.length"
-                             @click="addFilter">{{ t("dedit.addCondition") }}</el-button>
-                </div>
-              </el-form-item>
-              <el-form-item v-if="!selected.interaction && ['line','bar','area','pie','map','table'].includes(selected.type)"
-                            :label="t('dedit.clickLinkage')">
-                <div v-if="selected.emit" class="filter-row">
-                  <el-select v-model="selected.emit.param" size="small"
-                             :placeholder="t('dedit.param')" style="width: 92px">
-                    <el-option v-for="p in content.params" :key="p.name"
-                               :value="p.name" :label="p.name" />
-                  </el-select>
-                  <el-select v-if="isChart" :model-value="selected.dimension"
-                             size="small" disabled style="width: 92px">
-                    <el-option :value="selected.dimension"
-                               :label="selected.dimension" />
-                  </el-select>
-                  <el-select v-else v-model="selected.emit.from" size="small"
-                             filterable allow-create :placeholder="t('dedit.column')"
-                             style="width: 92px">
-                    <el-option v-for="c in filterColumns" :key="c" :value="c"
-                               :label="c" />
-                  </el-select>
-                  <el-button link type="danger" size="small"
-                             @click="selected.emit = null":aria-label="t('common.remove')">×</el-button>
-                </div>
-                <el-button v-else link size="small"
-                           :disabled="!content.params.length"
-                           @click="enableEmit">{{ t("dedit.enable") }}</el-button>
-              </el-form-item>
-              <el-form-item :label="t('dedit.clickBehavior')">
-                <el-select :model-value="selected.interaction?.type || 'filter'"
-                           style="width: 100%"
-                           @update:model-value="setInteractionType">
-                  <el-option value="filter" :label="t('dedit.behaviorFilter')" />
-                  <el-option value="navigate"
-                             :label="t('dedit.behaviorNavigate')" />
-                  <el-option value="url" :label="t('dedit.behaviorUrl')" />
-                </el-select>
-                <el-input v-if="selected.interaction"
-                          v-model="selected.interaction.url" size="small"
-                          style="margin-top: 6px"
-                          :placeholder="t('dedit.behaviorUrlHint')" />
-              </el-form-item>
-            </template>
-            <template v-if="['card','line','bar','area','pie','map'].includes(selected.type)">
-              <el-form-item :label="t('dedit.metric')">
-                <el-select v-model="selected.metric_id" filterable clearable
-                           style="width: 100%" @change="loadMetric">
-                  <el-option v-for="m in metrics" :key="m.id" :value="m.id"
-                             :label="m.name" />
-                </el-select>
-              </el-form-item>
-              <el-form-item v-if="['line','bar','area','pie','map'].includes(selected.type)"
-                            :label="t('dedit.dimension')">
-                <el-select v-model="selected.dimension" filterable
-                           style="width: 100%" @change="syncEmit">
-                  <el-option v-for="d in metricDims" :key="d" :value="d"
-                             :label="d" />
-                </el-select>
-              </el-form-item>
-              <template v-if="selected.type === 'pivot'">
-                <el-form-item :label="t('dedit.rowDimension')">
-                  <el-select v-model="selected.row_dimension" filterable
-                             style="width: 100%">
-                    <el-option v-for="d in metricDims" :key="d" :value="d"
-                               :label="d" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item :label="t('dedit.columnDimension')">
-                  <el-select v-model="selected.column_dimension" filterable
-                             style="width: 100%">
-                    <el-option v-for="d in metricDims" :key="d" :value="d"
-                               :label="d" />
-                  </el-select>
-                </el-form-item>
-              </template>
-              <el-form-item :label="t('dedit.valueColumn')">
-                <el-select v-model="selected.value_column" filterable
-                           clearable style="width: 100%">
-                  <el-option v-for="c in valueOptions" :key="c" :value="c"
-                             :label="c" />
-                </el-select>
-              </el-form-item>
-              <template v-if="selected.type === 'map'">
-                <el-form-item :label="t('dedit.mapData')">
-                  <el-upload :auto-upload="false" :show-file-list="false"
-                             accept=".json,application/json"
-                             :on-change="loadGeo">
-                    <el-button size="small">{{ t("dedit.mapUpload") }}</el-button>
-                  </el-upload>
-                  <span class="map-hint">
-                    {{ selected.geo_json?.features?.length || 0 }}
-                    {{ t("dedit.mapFeatures") }}
-                  </span>
-                </el-form-item>
-                <el-form-item :label="t('dedit.mapNameProperty')">
-                  <el-input v-model="selected.name_property"
-                            placeholder="name" />
-                </el-form-item>
-              </template>
-            </template>
-            <template v-if="selected.type === 'table'">
-              <el-form-item :label="t('dedit.dataset')">
-                <el-select v-model="selected.dataset_id" filterable clearable
-                           style="width: 100%"
-                           @change="selected.metric_id = null">
-                  <el-option v-for="d in datasets" :key="d.id" :value="d.id"
-                             :label="d.name" />
-                </el-select>
-              </el-form-item>
-              <el-form-item :label="t('dedit.metric')">
-                <el-select v-model="selected.metric_id" filterable clearable
-                           style="width: 100%"
-                           @change="chooseTableMetric">
-                  <el-option v-for="m in metrics" :key="m.id" :value="m.id"
-                             :label="m.name" />
-                </el-select>
-              </el-form-item>
-              <el-form-item :label="t('dedit.rowCount')">
-                <el-input-number v-model="selected.limit" :min="1"
-                                 :max="10000" />
-              </el-form-item>
-              <el-form-item v-if="selected.metric_id"
-                            :label="t('dedit.drillDimension')">
-                <el-select v-model="selected.drill_dimension" clearable
-                           filterable style="width: 100%">
-                  <el-option v-for="d in metricDims" :key="d" :value="d"
-                             :label="d" />
-                </el-select>
-              </el-form-item>
-            </template>
-            <el-form-item v-if="selected.type === 'text'" :label="t('dedit.text')">
-              <el-input v-model="selected.text" type="textarea" :rows="4" />
-            </el-form-item>
-            <template v-if="['card','line','bar','area','pie','map'].includes(selected.type)">
-              <el-divider content-position="left">
-                {{ t("dedit.style") }}
-              </el-divider>
-              <el-form-item :label="t('dedit.palette')">
-                <el-select v-model="selected.format.palette" clearable
-                           style="width: 100%"
-                           :placeholder="t('dedit.paletteDefault')">
-                  <el-option value="blue" :label="t('dedit.paletteBlue')" />
-                  <el-option value="green" :label="t('dedit.paletteGreen')" />
-                  <el-option value="warm" :label="t('dedit.paletteWarm')" />
-                  <el-option value="mono" :label="t('dedit.paletteMono')" />
-                </el-select>
-              </el-form-item>
-              <el-form-item :label="t('dedit.numberFormat')">
-                <el-select v-model="selected.format.numberFormat"
-                           style="width: 100%">
-                  <el-option value="auto" :label="t('dedit.fmtAuto')" />
-                  <el-option value="number" :label="t('dedit.fmtNumber')" />
-                  <el-option value="percent" :label="t('dedit.fmtPercent')" />
-                  <el-option value="compact" :label="t('dedit.fmtCompact')" />
-                </el-select>
-              </el-form-item>
-              <template v-if="selected.type !== 'card'">
-                <el-form-item :label="t('dedit.legend')">
-                  <el-switch v-model="selected.format.legend" />
-                </el-form-item>
-                <el-form-item :label="t('dedit.labels')">
-                  <el-switch v-model="selected.format.labels" />
-                </el-form-item>
-              </template>
-              <template v-if="['line','bar','area'].includes(selected.type)">
-                <el-form-item :label="t('dedit.smooth')">
-                  <el-switch v-model="selected.format.smooth" />
-                </el-form-item>
-                <el-form-item :label="t('dedit.xTitle')">
-                  <el-input v-model="selected.format.xTitle" />
-                </el-form-item>
-                <el-form-item :label="t('dedit.yTitle')">
-                  <el-input v-model="selected.format.yTitle" />
-                </el-form-item>
-              </template>
-            </template>
-            <el-form-item :label="t('dedit.layout')">
-              <div class="layout">
-                <el-input-number v-model="selected.x" :min="0"
-                                 :max="content.columns - 1" />
-                <el-input-number v-model="selected.y" :min="0" />
-                <el-input-number v-model="selected.w" :min="1"
-                                 :max="content.columns" />
-                <el-input-number v-model="selected.h" :min="1" />
-              </div>
-            </el-form-item>
-          </el-form>
+          <chart-config-panel :widget="selected" :columns="content.columns"
+                              :params="content.params" :metrics="metrics"
+                              :datasets="datasets" :dims="metricDims"
+                              :filter-columns="filterColumns" :ops="ops"
+                              :value-options="valueOptions" :is-chart="isChart"
+                              @metric-change="loadMetric"
+                              @dimension-change="syncEmit"
+                              @dataset-change="onDatasetChange"
+                              @table-metric-change="chooseTableMetric"
+                              @add-filter="addFilter"
+                              @remove-filter="removeFilter"
+                              @enable-emit="enableEmit"
+                              @set-interaction="setInteractionType"
+                              @upload-map="loadGeo" />
         </template>
         <el-empty v-else :description="t('dedit.emptyWidgets')" :image-size="60" />
       </aside>
@@ -305,29 +130,40 @@
         <el-table-column prop="version" :label="t('dedit.version')" width="70" />
         <el-table-column prop="status" :label="t('dedit.status')" width="100" />
         <el-table-column prop="created_by" :label="t('dedit.createdBy')" />
-        <el-table-column :label="t('dedit.actions')" width="90">
+        <el-table-column :label="t('dedit.actions')" width="150">
           <template #default="{ row }">
+            <el-button link @click="openDiff(row)">
+              {{ t("dedit.compare") }}
+            </el-button>
             <el-button link :disabled="row.current || row.status === 'draft'"
                        @click="rollback(row)">{{ t("dedit.rollback") }}</el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-drawer>
+    <version-diff-drawer v-model="diffOpen" :asset-id="id"
+                         :version="diffVersion" :current="content" />
+    <publish-impact-dialog v-model="impactOpen" :asset-id="id"
+                           @confirm="publish" />
     <chart-gallery v-model="galleryOpen" @select="addFromGallery" />
 
     <lineage-drawer v-model="lineageOpen" :asset-id="id" />
     <governance-drawer v-model="governanceOpen" :asset-id="id" />
+    <asset-activity-drawer v-model="commentsOpen" :asset-id="id"
+                           asset-type="dashboard" />
     <drill-drawer v-model="drillOpen" :asset-id="id" :widget="drill.widget"
                   :dimension="drill.dimension" :value="drill.value"
                   :params="paramValues" />
     <report-drawer v-model="reportOpen" :asset-id="id"
                    :published="published" />
-  </div>
+    </div>
+  </studio-shell>
 </template>
 
 <script setup>
+import StudioShell from "../studio/StudioShell.vue";
 import { computed, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../api";
 import { t } from "../i18n";
@@ -336,15 +172,30 @@ import DashboardGrid from "../studio/dashboard/DashboardGrid.vue";
 import DashboardFilters from "../studio/dashboard/DashboardFilters.vue";
 import HistoryControls from "../components/HistoryControls.vue";
 import ChartGallery from "../studio/dashboard/ChartGallery.vue";
+import ChartConfigPanel from "../studio/dashboard/ChartConfigPanel.vue";
+import PageToolbar from "../components/ui/PageToolbar.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
 import { bindHistoryKeys, useHistory } from "../composables/useHistory";
 import DrillDrawer from "../studio/dashboard/DrillDrawer.vue";
 import ReportDrawer from "../studio/dashboard/ReportDrawer.vue";
 import ShareDialog from "../studio/share/ShareDialog.vue";
 import LineageDrawer from "../components/LineageDrawer.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
+import AssetActivityDrawer from "../components/AssetActivityDrawer.vue";
+import VersionDiffDrawer from "../components/VersionDiffDrawer.vue";
+import PublishImpactDialog from "../components/PublishImpactDialog.vue";
+import LayersPanel from "../studio/shared/LayersPanel.vue";
+import SelectionToolbar from "../studio/shared/SelectionToolbar.vue";
+import { useSelection } from "../studio/shared/selection";
+import { cloneWidget, clipboardCount, putClipboard, readClipboard }
+  from "../studio/shared/clipboard";
+import { resolveGridCollisions } from "../studio/shared/grid";
+import { useCanvasKeys } from "../studio/shared/useCanvasKeys";
 import { useDraftSafety } from "../draftSafety";
+import SaveState from "../components/ui/SaveState.vue";
 
 const route = useRoute();
+const router = useRouter();
 const id = Number(route.params.id);
 const name = ref("");
 const published = ref(false);
@@ -359,7 +210,12 @@ const paramTypes = ["string", "number", "date", "bool"];
 const ops = ["=", "!=", ">", ">=", "<", "<=", "in", "like",
              "is null", "is not null"];
 const data = ref({});
-const selected = ref(null);
+const selection = useSelection();
+const selectedIds = selection.ids;
+const selected = computed(
+  () => content.value.widgets.find(
+    (w) => w.id === selection.primaryId.value) || null);
+const clipboardHas = ref(clipboardCount("dashboard-widget") > 0);
 const metrics = ref([]);
 const datasets = ref([]);
 const metricContent = ref(null);
@@ -368,11 +224,53 @@ const versions = ref([]);
 const versionsOpen = ref(false);
 const lineageOpen = ref(false);
 const governanceOpen = ref(false);
+const commentsOpen = ref(false);
+const diffOpen = ref(false);
+const diffVersion = ref(0);
+const impactOpen = ref(false);
+const dataGeneratedAt = ref("");
+const dataCached = ref(false);
+const dataTime = computed(() => dataGeneratedAt.value
+  ? new Date(dataGeneratedAt.value).toLocaleTimeString() : "");
+
+function openDiff(row) {
+  diffVersion.value = row.version;
+  diffOpen.value = true;
+}
 const drillOpen = ref(false);
 const drill = ref({ widget: null, dimension: null, value: null });
 const reportOpen = ref(false);
 const draftVersion = ref(null);
 const dirty = ref(false);
+const previewing = ref(false);
+const device = ref("desktop");
+const shareRef = ref(null);
+const headerActions = computed(() => [
+  { key: "validate", label: t("dedit.validate") },
+  { key: "refresh", label: t("dedit.refreshData") },
+  { key: "versions", label: t("dedit.versions") },
+  { key: "lineage", label: t("lin.button") },
+  { key: "governance", label: t("gov.button") },
+  { key: "comments", label: t("asset.comments") },
+  { key: "report", label: t("report.button") },
+  { key: "share", label: t("share.share") },
+  { divider: true },
+  { key: "run", label: t("dedit.run"), disabled: !published.value },
+]);
+
+function onHeaderCommand(command) {
+  if (command === "validate") validate();
+  else if (command === "refresh") refresh();
+  else if (command === "versions") versionsOpen.value = true;
+  else if (command === "lineage") lineageOpen.value = true;
+  else if (command === "governance") governanceOpen.value = true;
+  else if (command === "comments") commentsOpen.value = true;
+  else if (command === "report") reportOpen.value = true;
+  else if (command === "share") shareRef.value?.open();
+  else if (command === "run" && published.value) {
+    router.push(`/dashboards/${id}/run`);
+  }
+}
 function addFromGallery(type) {
   add({ type });
 }
@@ -433,9 +331,12 @@ async function load() {
   }
   history.reset();
   resetParams();
-  selected.value = selId
-    ? content.value.widgets.find((w) => w.id === selId) || null
-    : null;
+  selection.prune(content.value.widgets.map((w) => w.id));
+  if (selId && content.value.widgets.some((w) => w.id === selId)) {
+    selection.replace(selId);
+  } else {
+    selection.clear();
+  }
   metrics.value = ((await api.get("/metrics?page_size=200")).items || [])
     .filter((m) => m.published);
   datasets.value = ((await api.get("/datasets?page_size=200")).items || [])
@@ -479,14 +380,32 @@ function add(ty) {
   }
   if (ty.type === "text") widget.text = t("dedit.text");
   content.value.widgets.push(widget);
-  selected.value = widget;
+  selection.replace(widget.id);
   dirty.value = true;
   loadMetric();
 }
 
-function selectWidget(w) {
-  selected.value = w;
+function selectWidget(w, event) {
+  const additive = !!(event
+    && (event.shiftKey || event.ctrlKey || event.metaKey));
+  if (w) selection.toggle(w.id, additive);
+  else selection.clear();
   loadMetric();
+}
+
+function selectWidgetById(id, event) {
+  selectWidget(content.value.widgets.find((w) => w.id === id) || null, event);
+}
+
+function selectMany(ids, { additive } = {}) {
+  if (additive) selection.add(ids);
+  else selection.set(ids);
+  loadMetric();
+}
+
+function onDragStart(w) {
+  if (!selection.isSelected(w.id)) selection.replace(w.id);
+  history.pause();
 }
 
 function chooseTableMetric() {
@@ -494,14 +413,108 @@ function chooseTableMetric() {
   loadMetric();
 }
 
-function removeWidget() {
-  if (!selected.value) return;
-  const id = selected.value.id;
-  content.value.widgets = content.value.widgets.filter((w) => w.id !== id);
-  delete data.value[id];
-  selected.value = null;
+function onDatasetChange() {
+  if (selected.value) selected.value.metric_id = null;
+  loadMetric();
+}
+
+function removeSelected() {
+  if (!selectedIds.value.length) return false;
+  const drop = new Set(selectedIds.value);
+  content.value.widgets = content.value.widgets.filter(
+    (w) => !drop.has(w.id));
+  for (const id of drop) delete data.value[id];
+  selection.clear();
+  dirty.value = true;
+  return true;
+}
+
+function copySelected() {
+  const items = content.value.widgets.filter(
+    (w) => selection.isSelected(w.id));
+  if (!items.length) return false;
+  putClipboard("dashboard-widget", items);
+  clipboardHas.value = true;
+  return true;
+}
+
+function pasteClipboard() {
+  const items = readClipboard("dashboard-widget");
+  if (!items.length) return false;
+  const bottom = content.value.widgets.reduce(
+    (max, w) => Math.max(max, w.y + w.h), 0);
+  const created = [];
+  items.forEach((item, index) => {
+    const copy = cloneWidget(item, {
+      columns: content.value.columns || 12,
+      bottom: bottom + index * 4,
+    });
+    content.value.widgets.push(copy);
+    created.push(copy.id);
+  });
+  selection.set(created);
+  dirty.value = true;
+  loadMetric();
+  return true;
+}
+
+function duplicateSelected() {
+  return copySelected() && pasteClipboard();
+}
+
+function nudge(dx, dy) {
+  const group = content.value.widgets.filter(
+    (w) => selection.isSelected(w.id));
+  if (!group.length) return false;
+  const minX = Math.min(...group.map((w) => w.x));
+  const maxRight = Math.max(...group.map((w) => w.x + w.w));
+  const minY = Math.min(...group.map((w) => w.y));
+  const columns = content.value.columns || 12;
+  dx = Math.max(dx, -minX);
+  dx = Math.min(dx, columns - maxRight);
+  dy = Math.max(dy, -minY);
+  for (const w of group) {
+    w.x += dx;
+    w.y += dy;
+  }
+  for (const w of group) {
+    resolveGridCollisions(content.value.widgets, w, (item) => item);
+  }
+  dirty.value = true;
+  return true;
+}
+
+function selectAllWidgets() {
+  if (!content.value.widgets.length) return false;
+  selection.set(content.value.widgets.map((w) => w.id));
+  return true;
+}
+
+function reorderWidget(id, dir) {
+  const from = content.value.widgets.findIndex((w) => w.id === id);
+  if (from < 0) return;
+  moveWidget(from, from + dir);
+}
+
+function moveWidget(from, to) {
+  const list = content.value.widgets;
+  if (from === to || from < 0 || to < 0 || to >= list.length) return;
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
   dirty.value = true;
 }
+
+useCanvasKeys({
+  copy: copySelected,
+  paste: pasteClipboard,
+  duplicate: duplicateSelected,
+  remove: removeSelected,
+  selectAll: selectAllWidgets,
+  escape: () => selection.clear(),
+  nudge,
+}, computed(() => !galleryOpen.value && !versionsOpen.value
+  && !lineageOpen.value && !governanceOpen.value && !drillOpen.value
+  && !reportOpen.value && !commentsOpen.value));
 
 function loadGeo(uploadFile) {
   const file = uploadFile?.raw;
@@ -560,6 +573,8 @@ async function refresh() {
       limit: 100, params: paramValues.value, content: content.value,
     });
     data.value = r.widgets || {};
+    dataGeneratedAt.value = r.generated_at || "";
+    dataCached.value = Boolean(r.cached);
   } catch (e) {
     ElMessage.error(errMsg(e));
   } finally {
@@ -681,6 +696,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function rename() {
   try {
@@ -734,23 +751,23 @@ onMounted(load);
 </script>
 
 <style scoped>
-.dash-page { height: calc(100vh - 104px); display: flex; flex-direction: column;
-             background: #f8fafc; border: 1px solid #e5e7eb;
-             border-radius: 10px; overflow: hidden; }
-.head { height: 52px; display: flex; align-items: center; gap: 8px;
-        padding: 0 12px; background: #fff; border-bottom: 1px solid #e5e7eb; }
-.spacer { flex: 1; }
-.body { flex: 1; display: grid; grid-template-columns: 200px 1fr 340px;
+.dash-editor { height: calc(100vh - 104px); display: flex; flex-direction: column;
+             background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+             border-radius: var(--radius-md); overflow: hidden; }
+.body { flex: 1; display: grid; grid-template-columns: 216px 1fr 320px;
         min-height: 0; }
-.palette { background: #fff; border-right: 1px solid #e5e7eb; padding: 10px; }
-.palette .label { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.palette { background: var(--odf-surface); border-right: 1px solid var(--odf-rule-soft); padding: var(--space-3); }
+.palette .label { font-size: var(--text-xs); font-weight: 600; color: var(--odf-muted);
+                  margin-bottom: var(--space-2); text-transform: uppercase;
+                  letter-spacing: 0.04em; }
 .palette .add { width: 100%; margin: 0 0 6px; }
-.hint { color: #6b7280; font-size: 11px; margin-top: 10px; }
-.canvas { overflow: auto; padding: 10px; }
-.config { background: #fff; border-left: 1px solid #e5e7eb; overflow: auto;
-          padding: 12px; }
+.canvas { overflow: auto; padding: var(--space-3); position: relative; }
+.config { background: var(--odf-surface); border-left: 1px solid var(--odf-rule-soft); overflow: auto;
+          padding: var(--space-3); }
 .config-head { display: flex; justify-content: space-between; align-items: center; }
-h4 { margin: 0 0 12px; font-size: 13px; }
+.freshness { display: inline-flex; align-items: center; gap: 6px;
+             font-size: var(--text-xs); color: var(--odf-muted); }
+h4 { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
 .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .param-row { display: flex; gap: 3px; align-items: center;
              margin-bottom: 4px; flex-wrap: wrap; }
@@ -758,5 +775,5 @@ h4 { margin: 0 0 12px; font-size: 13px; }
 .filter-list { width: 100%; }
 .filter-row { display: flex; gap: 3px; align-items: center;
               margin-bottom: 4px; flex-wrap: wrap; }
-.map-hint { margin-left: 8px; color: #6b7280; font-size: 12px; }
+.map-hint { margin-left: 8px; color: var(--odf-muted); font-size: var(--text-xs); }
 </style>

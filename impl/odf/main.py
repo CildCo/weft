@@ -8,7 +8,8 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from odf.api import (alerts, audit, auth, catalog, changes,
+from odf.api import (alerts, asset_comments, asset_versions, audit, auth,
+                     catalog, changes,
                      dashboard, datasources, dependencies, governance,
                      mcp, notifications, platform_admin,
                      probe,
@@ -49,7 +50,8 @@ for r in (datasources.router, metadata.router, mcp.router, users.router,
           standards.router, alerts.router, changes.router, audit.router,
           notifications.router, saved_queries.router, governance.router,
           query_runs.router, templates.router, dashboard.router,
-          favorites_api.router):
+          favorites_api.router, asset_comments.router,
+          asset_versions.router):
     app.include_router(r, prefix="/api/v1",
                        dependencies=[Depends(require_user)])
 app.include_router(pipeline_api.router, prefix="/api/v1",

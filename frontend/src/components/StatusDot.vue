@@ -41,22 +41,22 @@ const tone = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: #475569;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
   line-height: 1;
 }
 .dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--odf-muted);
   flex: none;
 }
-.success .dot { background: #15803d; }
-.warning .dot { background: #b45309; }
-.danger .dot { background: #b91c1c; }
-.info .dot { background: #94a3b8; }
-.status-dot.success .text { color: #15803d; }
-.status-dot.warning .text { color: #b45309; }
-.status-dot.danger .text { color: #b91c1c; }
+.success .dot { background: var(--odf-green); }
+.warning .dot { background: var(--odf-amber); }
+.danger .dot { background: var(--odf-red); }
+.info .dot { background: var(--odf-muted); }
+.status-dot.success .text { color: var(--odf-green); }
+.status-dot.warning .text { color: var(--odf-amber); }
+.status-dot.danger .text { color: var(--odf-red); }
 </style>

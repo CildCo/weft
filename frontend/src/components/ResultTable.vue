@@ -105,8 +105,8 @@ async function copyJson() {
   gap: 8px;
   padding: 6px 2px 0;
 }
-.muted { color: #94a3b8; font-size: 12px; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .complex { color: #7c3aed; }
-.null { color: #94a3b8; }
+.null { color: var(--odf-muted); }
 .spacer { flex: 1; }
 </style>

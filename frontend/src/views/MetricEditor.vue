@@ -1,18 +1,21 @@
 <template>
-  <div class="model-page">
+  <page-shell archetype="form" name="metric-editor">
+    <div class="editor-frame">
     <div class="head">
       <el-button link @click="$router.push('/metrics')":aria-label="t('common.back')">←</el-button>
       <el-input v-model="name" size="small" style="width: 220px"
-                @change="rename" />
+                :aria-label="t('model.name')" @change="rename" />
       <el-tag size="small" :type="published ? 'success' : 'info'">
         {{ published ? t("med.published") : t("med.draft") }}
       </el-tag>
+        <save-state :dirty="draftDirty" :saving="draftSaving"
+                    :saved="draftSaved" />
       <favorite-button type="metric" :id="id" />
       <div class="spacer" />
       <el-button size="small" @click="save()">{{ t("med.save") }}</el-button>
       <el-button size="small" @click="validate">{{ t("med.validate") }}</el-button>
       <el-button size="small" :loading="querying" @click="preview">{{ t("med.preview") }}</el-button>
-      <el-button size="small" type="primary" @click="publish">{{ t("med.publish") }}</el-button>
+      <el-button size="small" type="primary" @click="impactOpen = true">{{ t("med.publish") }}</el-button>
       <el-button size="small" @click="versionsOpen = true">{{ t("med.versions") }}</el-button>
       <el-button size="small" @click="lineageOpen = true">{{ t("lin.button") }}</el-button>
       <el-button size="small" @click="governanceOpen = true">{{ t("gov.button") }}</el-button>
@@ -20,7 +23,7 @@
 
     <div class="body">
       <aside class="form">
-        <el-form label-width="86px" size="small">
+        <el-form label-width="96px" size="small">
           <el-form-item :label="t('med.dataset')">
             <el-select v-model="content.dataset_id" filterable
                        style="width: 100%" @change="loadSchema">
@@ -104,7 +107,7 @@
         </el-button>
 
         <h4>{{ t("med.format") }}</h4>
-        <el-form label-width="86px" size="small">
+        <el-form label-width="96px" size="small">
           <el-form-item :label="t('med.type')">
             <el-select v-model="content.format.type" style="width: 100%">
               <el-option value="number" :label="t('med.number')" />
@@ -142,20 +145,29 @@
         <el-table-column prop="version" :label="t('med.version')" width="70" />
         <el-table-column prop="status" :label="t('med.status')" width="100" />
         <el-table-column prop="created_by" :label="t('med.createdBy')" />
-        <el-table-column :label="t('med.actions')" width="90">
+        <el-table-column :label="t('med.actions')" width="150">
           <template #default="{ row }">
+            <el-button link @click="openDiff(row)">
+              {{ t("med.compare") }}
+            </el-button>
             <el-button link :disabled="row.current || row.status === 'draft'"
                        @click="rollback(row)">{{ t("med.rollback") }}</el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-drawer>
+    <version-diff-drawer v-model="diffOpen" :asset-id="id"
+                         :version="diffVersion" :current="content" />
+    <publish-impact-dialog v-model="impactOpen" :asset-id="id"
+                           @confirm="publish" />
     <lineage-drawer v-model="lineageOpen" :asset-id="id" />
     <governance-drawer v-model="governanceOpen" :asset-id="id" />
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -164,7 +176,10 @@ import { t } from "../i18n";
 import FavoriteButton from "../components/FavoriteButton.vue";
 import LineageDrawer from "../components/LineageDrawer.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
+import VersionDiffDrawer from "../components/VersionDiffDrawer.vue";
+import PublishImpactDialog from "../components/PublishImpactDialog.vue";
 import { useDraftSafety } from "../draftSafety";
+import SaveState from "../components/ui/SaveState.vue";
 
 const route = useRoute();
 const id = Number(route.params.id);
@@ -180,6 +195,14 @@ const sql = ref("");
 const querying = ref(false);
 const versions = ref([]);
 const versionsOpen = ref(false);
+const diffOpen = ref(false);
+const diffVersion = ref(0);
+const impactOpen = ref(false);
+
+function openDiff(row) {
+  diffVersion.value = row.version;
+  diffOpen.value = true;
+}
 const lineageOpen = ref(false);
 const governanceOpen = ref(false);
 const aggs = ["sum", "count", "avg", "min", "max", "count_distinct"];
@@ -290,6 +313,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function rename() {
   try {
@@ -370,21 +395,20 @@ onMounted(load);
 </script>
 
 <style scoped>
-.model-page { height: calc(100vh - 104px); display: flex; flex-direction: column;
-              background: #f8fafc; border: 1px solid #e5e7eb;
-              border-radius: 10px; overflow: hidden; }
+.editor-frame { height: calc(100vh - 104px); display: flex; flex-direction: column;
+              background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+              border-radius: var(--radius-md); overflow: hidden; }
 .head { height: 52px; display: flex; align-items: center; gap: 8px;
-        padding: 0 12px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+        padding: 0 12px; background: var(--odf-surface); border-bottom: 1px solid var(--odf-rule-soft); }
 .spacer { flex: 1; }
 .body { flex: 1; display: grid; grid-template-columns: 420px 1fr;
         min-height: 0; }
-.form { background: #fff; border-right: 1px solid #e5e7eb; overflow: auto;
+.form { background: var(--odf-surface); border-right: 1px solid var(--odf-rule-soft); overflow: auto;
         padding: 12px; }
 .result { overflow: auto; padding: 12px; }
 .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
-h4 { margin: 14px 0 8px; font-size: 13px; color: #374151; }
-.stats { margin-top: 8px; font-size: 12px; color: #475569; }
-.sql { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px;
-       font-size: 11px; white-space: pre-wrap; }
-.hint { color: #b45309; font-size: 12px; }
+h4 { margin: 14px 0 8px; font-size: var(--text-sm); color: var(--odf-ink); }
+.stats { margin-top: 8px; font-size: var(--text-xs); color: var(--odf-ink); }
+.sql { background: var(--odf-ink); color: var(--odf-rule-soft); padding: 8px; border-radius: var(--radius-sm);
+       font-size: var(--text-xs); white-space: pre-wrap; }
 </style>

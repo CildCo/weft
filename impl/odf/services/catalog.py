@@ -257,7 +257,8 @@ _DATASET_ACTIONS = ("dataset_sample", "set_column_policy",
 
 
 def dataset_history(session, project_id: int, dataset_id: int,
-                    limit: int = 50):
+                    limit: int = 50, page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
     d, _ = _dataset_in_project(session, dataset_id, project_id)
     if not d:
         raise ValueError("dataset not found")
@@ -265,17 +266,23 @@ def dataset_history(session, project_id: int, dataset_id: int,
         size = max(1, min(int(limit or 50), 200))
     except (TypeError, ValueError):
         raise ValueError("limit must be a number")
-    # Audit targets are plain ids shared by several object types, so the
-    # action list keeps another object's history out of this dataset's.
-    rows = (session.query(AuditLog)
-            .filter(AuditLog.target.in_([str(dataset_id),
-                                         "dataset:%d" % dataset_id]),
-                    AuditLog.action.in_(_DATASET_ACTIONS))
-            .order_by(AuditLog.at.desc(), AuditLog.id.desc())
-            .limit(size).all())
-    return [{"id": r.id, "actor": r.actor, "action": r.action,
-             "at": r.at.isoformat(), "detail": r.detail_json or {}}
-            for r in rows]
+    query = session.query(AuditLog).filter(
+        AuditLog.target.in_([str(dataset_id), "dataset:%d" % dataset_id]),
+        AuditLog.action.in_(_DATASET_ACTIONS))
+    ordered = query.order_by(AuditLog.at.desc(), AuditLog.id.desc())
+    if page is None:
+        rows = ordered.limit(size).all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    out = [{"id": r.id, "actor": r.actor, "action": r.action,
+            "at": r.at.isoformat(), "detail": r.detail_json or {}}
+           for r in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def _comment(row):
@@ -288,20 +295,32 @@ def _comment(row):
 
 
 def list_comments(session, project_id: int, dataset_id: int,
-                  status: str | None = None, limit: int = 100):
+                  status: str | None = None, limit: int = 100,
+                  page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
     d, _ = _dataset_in_project(session, dataset_id, project_id)
     if not d:
         raise ValueError("dataset not found")
-    q = session.query(CatalogComment).filter_by(dataset_id=dataset_id)
+    query = session.query(CatalogComment).filter_by(dataset_id=dataset_id)
     if status in ("open", "resolved"):
-        q = q.filter_by(status=status)
+        query = query.filter_by(status=status)
     try:
         size = max(1, min(int(limit or 100), 500))
     except (TypeError, ValueError):
         raise ValueError("limit must be a number")
-    return [_comment(row) for row in
-            q.order_by(CatalogComment.created_at.desc(),
-                       CatalogComment.id.desc()).limit(size).all()]
+    ordered = query.order_by(CatalogComment.created_at.desc(),
+                             CatalogComment.id.desc())
+    if page is None:
+        rows = ordered.limit(size).all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    out = [_comment(row) for row in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def add_comment(session, project_id: int, dataset_id: int, actor: str,
@@ -407,10 +426,33 @@ def term_columns(session, project_id: int, term_id: int):
     return out
 
 
+def _search_facets(tables):
+    from collections import Counter
+
+    sources = Counter()
+    tags = Counter()
+    terms = Counter()
+    for table in tables:
+        sources[table["datasource_name"]] += 1
+        for tag in table.get("matched_tags") or []:
+            tags[tag] += 1
+        for term in table.get("matched_terms") or []:
+            if term.get("term"):
+                terms[term["term"]] += 1
+
+    def rows(counter):
+        return [{"value": key, "count": count}
+                for key, count in counter.most_common()]
+
+    return {"sources": rows(sources), "tags": rows(tags),
+            "terms": rows(terms)}
+
+
 def search_catalog(session, project_id: int, q: str, limit: int = 50):
     text = (q or "").strip().lower()
     if not text:
-        return {"tables": [], "columns": [], "tags": [], "terms": []}
+        return {"tables": [], "columns": [], "tags": [], "terms": [],
+                "facets": {"sources": [], "tags": [], "terms": []}}
     value = "%" + text + "%"
     limit = max(1, min(int(limit), 200))
     base = (session.query(Dataset, Datasource)
@@ -495,7 +537,8 @@ def search_catalog(session, project_id: int, q: str, limit: int = 50):
                for d, ds, c in col_rows][:limit]
     return {"tables": tables, "columns": columns,
             "tags": [{"id": t.id, "name": t.name} for t in tag_rows],
-            "terms": [{"id": t.id, "term": t.term} for t in term_rows]}
+            "terms": [{"id": t.id, "term": t.term} for t in term_rows],
+            "facets": _search_facets(tables)}
 
 
 def impact(session, project_id: int, ref: str, depth: int = 5):

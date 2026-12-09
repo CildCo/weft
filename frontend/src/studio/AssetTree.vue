@@ -25,7 +25,7 @@ defineEmits(["select"]);
 
 <style scoped>
 .tree { padding: 10px; }
-.head { font-weight: 600; font-size: 13px; margin: 4px 6px 10px; color: #374151; }
+.head { font-weight: 600; font-size: var(--text-sm); margin: 4px 6px 10px; color: var(--odf-ink); }
 .item {
   display: flex;
   align-items: center;
@@ -36,6 +36,6 @@ defineEmits(["select"]);
   margin-bottom: 4px;
 }
 .item:hover { background: #f3f4f6; }
-.item.active { background: #eff6ff; }
-.name { font-size: 13px; color: #111827; }
+.item.active { background: var(--odf-accent-soft); }
+.name { font-size: var(--text-sm); color: var(--odf-ink); }
 </style>

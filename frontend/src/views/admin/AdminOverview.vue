@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-page">
+  <admin-shell name="admin-overview">
     <section class="tiles">
       <stat-tile icon="user" :label="t('adm.ovUsers')"
                  :value="`${data.users.active}/${data.users.total}`"
@@ -63,10 +63,11 @@
                   style="margin-top: 14px" />
       </el-card>
     </div>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
+import AdminShell from "../../components/shell/AdminShell.vue";
 import { onMounted, reactive, ref } from "vue";
 import { api, errMsg } from "../../api";
 import { fmtDate, t } from "../../i18n";
@@ -92,7 +93,7 @@ const fmt = fmtDate;
 onMounted(async () => {
   try {
     Object.assign(data, await api.get("/platform/overview"));
-    audit.value = await api.get("/audit?limit=8");
+    audit.value = (await api.get("/audit?limit=8")).items || [];
     const settings = await api.get("/platform/settings");
     announcement.value = settings.brand?.announcement || "";
   } catch (e) {
@@ -119,13 +120,13 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  color: #334155;
+  border: 1px solid var(--odf-rule-soft);
+  border-radius: var(--radius-md);
+  color: var(--odf-ink);
   text-decoration: none;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
-.link:hover { border-color: #bfd3ff; color: #1d4ed8; }
+.link:hover { border-color: #bfd3ff; color: var(--odf-accent); }
 @media (max-width: 1100px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid { grid-template-columns: 1fr; }

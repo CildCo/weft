@@ -13,11 +13,12 @@ router = APIRouter()
 
 
 @router.get("/audit")
-def audit(limit: int = 100, actor: str | None = None,
+def audit(limit: int = 100, page: int = 1,
+          page_size: int = 20, actor: str | None = None,
           action: str | None = None, q: str | None = None,
           s: Session = Depends(get_session),
           claims: dict = Depends(require_admin)):
-    return list_audit(s, limit, actor, action, q)
+    return list_audit(s, limit, actor, action, q, page, page_size)
 
 
 @router.get("/audit/export")

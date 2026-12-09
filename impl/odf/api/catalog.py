@@ -3,9 +3,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from odf.db import get_session
-from odf.models import User
+from odf.models import Dataset, Datasource, Domain, User
 from odf.services.auth import (claims_role, require_approver,
                                require_editor, require_user)
+from odf.services.pagination import envelope, page_query
 from odf.services import asset_catalog
 from odf.services.catalog import (add_comment, create_tag, dataset_detail,
                                   dataset_history, dataset_profile,
@@ -60,6 +61,31 @@ class ExternalMetadataIn(BaseModel):
 def datasets(s: Session = Depends(get_session),
              claims: dict = Depends(require_user)):
     return list_datasets(s, claims["project_id"])
+
+
+@router.get("/catalog/datasets/page")
+def datasets_page(page: int = 1, page_size: int = 20, q: str | None = None,
+                  s: Session = Depends(get_session),
+                  claims: dict = Depends(require_user)):
+    from sqlalchemy import or_
+    query = (s.query(Dataset)
+             .join(Datasource, Dataset.datasource_id == Datasource.id)
+             .filter(Datasource.project_id == claims["project_id"]))
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter(or_(Dataset.schema_name.ilike(like),
+                                 Dataset.table_name.ilike(like)))
+    rows, total, page, page_size = page_query(
+        query.order_by(Dataset.id), page, page_size)
+    domains = {d.id: d for d in s.query(Domain).filter_by(
+        project_id=claims["project_id"]).all()}
+    items = [{"id": d.id, "datasource_id": d.datasource_id,
+              "schema": d.schema_name, "table": d.table_name,
+              "domain_id": d.domain_id,
+              "domain_name": domains[d.domain_id].name
+              if d.domain_id in domains else None}
+             for d in rows]
+    return envelope(items, total, page, page_size)
 
 
 @router.get("/catalog/export")
@@ -135,22 +161,25 @@ def profile(dataset_id: int, sample: int = 50000,
 
 
 @router.get("/catalog/datasets/{dataset_id}/history")
-def history(dataset_id: int, limit: int = 50,
+def history(dataset_id: int, limit: int = 50, page: int = 1,
+            page_size: int = 20,
             s: Session = Depends(get_session),
             claims: dict = Depends(require_user)):
     try:
-        return dataset_history(s, claims["project_id"], dataset_id, limit)
+        return dataset_history(s, claims["project_id"], dataset_id, limit,
+                               page, page_size)
     except ValueError as e:
         raise HTTPException(404, str(e))
 
 
 @router.get("/catalog/datasets/{dataset_id}/comments")
 def comments(dataset_id: int, status: str | None = None, limit: int = 100,
+             page: int = 1, page_size: int = 20,
              s: Session = Depends(get_session),
              claims: dict = Depends(require_user)):
     try:
         return list_comments(s, claims["project_id"], dataset_id, status,
-                             limit)
+                             limit, page, page_size)
     except ValueError as e:
         raise HTTPException(404 if str(e) == "dataset not found" else 400,
                             str(e))

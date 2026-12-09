@@ -1,3 +1,5 @@
+import re
+
 from odf.apistudio.catalog import table_columns
 from odf.connectors.registry import supports
 from odf.models import Datasource
@@ -18,10 +20,24 @@ def validate_pipeline_content(session, content, project_id=0):
             config = node.get("config") or {}
             if not (config.get("image") or "").strip():
                 errs.append(_err(node.get("id"), "image", "缺少镜像"))
+            language = (config.get("language") or "").strip().lower()
+            code = (config.get("code") or "").strip()
+            if language and language not in ("sql", "python", "jar"):
+                errs.append(_err(node.get("id"), "language",
+                                 "不支持的作业类型"))
+                continue
+            if language in ("sql", "python"):
+                if not code:
+                    errs.append(_err(node.get("id"), "code", "缺少作业代码"))
+                continue
+            if code and not language:
+                errs.append(_err(node.get("id"), "language",
+                                 "请选择作业类型"))
+                continue
             main = config.get("main_application_file") or ""
             if not main.startswith(("local://", "s3://", "s3a://")):
                 errs.append(_err(node.get("id"), "main_application_file",
-                                 "主程序必须使用 local:// 或 s3://"))
+                                 "程序包必须使用 local:// 或 s3://"))
             continue
         if node.get("type") == "flink_sql":
             config = node.get("config") or {}
@@ -53,7 +69,16 @@ def validate_pipeline_content(session, content, project_id=0):
         if not table:
             errs.append(_err(nid, "table", "缺少表名"))
             continue
-        if supports(ds.kind, "metadata"):
+        schema = table.split(".", 1)[0] if "." in table else ""
+        if ds.kind == "trino" and not schema:
+            from odf.trino.client import client_for_datasource
+            schema = getattr(client_for_datasource(ds), "schema", "")
+        match = re.match(r"^odf_p(\d+)$", schema, re.IGNORECASE)
+        if project_id and match and int(match.group(1)) != int(project_id):
+            errs.append(_err(nid, "table", "表属于其他项目"))
+            continue
+        if supports(ds.kind, "metadata") and not (
+                node.get("type") == "sink" and config.get("create")):
             try:
                 table_columns(session, ds, table)
             except ValueError as e:
@@ -61,8 +86,10 @@ def validate_pipeline_content(session, content, project_id=0):
                 continue
             if node.get("type") == "source" and not config.get("pk")                     and ds.kind != "airbyte":
                 errs.append(_err(nid, "pk", "source 缺少主键"))
-            if node.get("type") == "sink" and not config.get("pk"):
-                errs.append(_err(nid, "pk", "sink 缺少主键"))
+        if node.get("type") == "sink" and supports(ds.kind, "metadata") \
+                and not config.get("pk") \
+                and (config.get("mode") or "upsert") != "append":
+            errs.append(_err(nid, "pk", "sink 缺少主键"))
     try:
         from odf.pipeline.schema_service import content_schemas
         content_schemas(session, content, project_id)

@@ -10,6 +10,7 @@ import { sql } from "@codemirror/lang-sql";
 const props = defineProps({
   modelValue: { type: String, default: "" },
   schema: { type: Object, default: null },
+  label: { type: String, default: "SQL" },
 });
 const emit = defineEmits(["update:modelValue"]);
 const host = ref(null);
@@ -25,6 +26,7 @@ function build() {
       : { anchor: Math.min(cursor, doc.length) },
     extensions: [
       basicSetup,
+      EditorView.contentAttributes.of({ "aria-label": props.label }),
       sql(props.schema && Object.keys(props.schema).length
         ? { schema: props.schema } : {}),
       EditorView.updateListener.of((u) => {
@@ -63,6 +65,6 @@ onBeforeUnmount(() => view?.destroy());
 
 <style scoped>
 .sql-editor { height: 100%; min-height: 320px; }
-.sql-editor :deep(.cm-editor) { height: 100%; font-size: 13px; }
+.sql-editor :deep(.cm-editor) { height: 100%; font-size: var(--text-sm); }
 .sql-editor :deep(.cm-scroller) { font-family: ui-monospace, monospace; }
 </style>

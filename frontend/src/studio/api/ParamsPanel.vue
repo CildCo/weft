@@ -36,7 +36,7 @@ function newParam() {
 <style scoped>
 .params { padding: 10px; }
 .head { display: flex; justify-content: space-between; align-items: center;
-        font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+        font-weight: 600; font-size: var(--text-sm); margin-bottom: 8px; }
 .param { display: grid; grid-template-columns: 1fr 92px 58px 1fr 1fr 20px;
          gap: 4px; margin-bottom: 6px; align-items: center; }
 </style>

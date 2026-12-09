@@ -55,11 +55,11 @@ const display = computed(() => {
 </script>
 
 <style scoped>
-.json-node { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+.json-node { font-family: Consolas, "Courier New", monospace; font-size: var(--text-xs); }
 details { margin: 1px 0; }
 summary {
   cursor: pointer;
-  color: #475569;
+  color: var(--odf-ink);
   padding: 1px 0;
   list-style: none;
 }
@@ -67,21 +67,21 @@ summary::before {
   content: "▸";
   display: inline-block;
   width: 12px;
-  color: #94a3b8;
+  color: var(--odf-muted);
   transition: transform 0.12s;
 }
 details[open] > summary::before { transform: rotate(90deg); }
-.key { color: #475569; margin-right: 6px; }
-.meta { color: #94a3b8; font-size: 11px; }
+.key { color: var(--odf-ink); margin-right: 6px; }
+.meta { color: var(--odf-muted); font-size: var(--text-xs); }
 .children {
   margin-left: 14px;
-  border-left: 1px dashed #e2e8f0;
+  border-left: 1px dashed var(--odf-rule-soft);
   padding-left: 8px;
 }
 .leaf { padding: 1px 0 1px 12px; }
 .val { word-break: break-all; }
-.val.string { color: #047857; }
-.val.number { color: #1d4ed8; }
-.val.boolean { color: #b45309; }
-.val.null { color: #94a3b8; }
+.val.string { color: var(--odf-green); }
+.val.number { color: var(--odf-accent); }
+.val.boolean { color: var(--odf-amber); }
+.val.null { color: var(--odf-muted); }
 </style>

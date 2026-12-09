@@ -10,7 +10,11 @@ frontend/dist/
 e2e_data/
 e2e_files/
 frontend/test-results/
+frontend/test-results*/
 frontend/playwright-report/
+frontend/audit-report/
+frontend/visual-report/
+e2e-server.log
 
 data/
 *.log

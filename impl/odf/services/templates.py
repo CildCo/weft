@@ -9,6 +9,7 @@ _TABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*)?$")
 
 TEMPLATES = [
     {"id": "model-staging", "type": "model", "mode": "model",
+     "category": "model", "tags": ["建模", "staging"],
      "title": "标准 staging 模型",
      "title_en": "Standard staging model",
      "description": "整表落地到 staging 层，适合作为后续模型的输入。",
@@ -16,6 +17,7 @@ TEMPLATES = [
      "content": {"materialization": "table", "layer": "staging",
                  "sql": "select * from {table}"}},
     {"id": "model-merge", "type": "model", "mode": "model",
+     "category": "model", "tags": ["建模", "增量"],
      "title": "增量合并模型",
      "title_en": "Incremental merge model",
      "description": "按键合并更新，适合有主键的变更表。",
@@ -24,6 +26,7 @@ TEMPLATES = [
                  "unique_key": ["id"], "incremental_strategy": "merge",
                  "sql": "select * from {table}"}},
     {"id": "model-dedup", "type": "model", "mode": "model",
+     "category": "model", "tags": ["建模", "去重"],
      "title": "去重宽表",
      "title_en": "Deduplicated mart",
      "description": "对源表去重后落到 mart 层。",
@@ -31,12 +34,14 @@ TEMPLATES = [
      "content": {"materialization": "table", "layer": "mart",
                  "sql": "select distinct * from {table}"}},
     {"id": "pipeline-copy", "type": "pipeline", "mode": "pipeline",
+     "category": "pipeline", "tags": ["同步", "upsert"],
      "title": "表同步管道",
      "title_en": "Table sync pipeline",
      "description": "把源表按主键 upsert 到目标表。",
      "description_en": "Upserts the source table into a target table by primary key.",
      "content": {"mode": "upsert"}},
     {"id": "app-approval", "type": "app", "mode": "app",
+     "category": "app", "tags": ["审批", "治理"],
      "title": "审批工作台",
      "title_en": "Approval workbench",
      "description": "集中查看并处理项目待审批事项。",
@@ -48,6 +53,7 @@ TEMPLATES = [
              {"id": "q", "type": "approval", "title": "待审批",
               "limit": 10, "layout": {"x": 0, "y": 2, "w": 12, "h": 8}}]}]}},
     {"id": "app-upload", "type": "app", "mode": "app",
+     "category": "app", "tags": ["文件", "收集"],
      "title": "文件收集",
      "title_en": "File intake",
      "description": "提供一个受控的文件上传入口。",
@@ -59,6 +65,30 @@ TEMPLATES = [
              {"id": "u", "type": "upload", "label": "选择文件",
               "accept": ["csv", "xlsx", "pdf"], "max_mb": 20,
               "layout": {"x": 0, "y": 2, "w": 6, "h": 4}}]}]}},
+    {"id": "dashboard-start", "type": "dashboard", "mode": "dashboard",
+     "category": "dashboard", "tags": ["看板", "起步"],
+     "title": "看板起步模板",
+     "title_en": "Dashboard starter",
+     "description": "标题、说明与占位区，可继续添加图表和筛选参数。",
+     "description_en": "Title, notes and placeholder areas ready for charts.",
+     "content": {"columns": 12, "row_height": 80, "params": [], "widgets": [
+         {"id": "w_title", "type": "text", "title": "说明",
+          "x": 0, "y": 0, "w": 12, "h": 2,
+          "text": "在此描述看板用途，再添加图表。", "filters": [],
+          "format": {"legend": True, "labels": False, "smooth": True,
+                     "numberFormat": "auto"}}]}},
+    {"id": "dashboard-ops", "type": "dashboard", "mode": "dashboard",
+     "category": "dashboard", "tags": ["看板", "运维"],
+     "title": "运维概览模板",
+     "title_en": "Operations overview",
+     "description": "运维概览的页面骨架，适合放置运行状态与告警说明。",
+     "description_en": "Operations overview skeleton for status and alerts.",
+     "content": {"columns": 12, "row_height": 80, "params": [], "widgets": [
+         {"id": "w_head", "type": "text", "title": "概览",
+          "x": 0, "y": 0, "w": 12, "h": 2, "text": "运维概览",
+          "filters": [],
+          "format": {"legend": True, "labels": False, "smooth": True,
+                     "numberFormat": "auto"}}]}},
 ]
 
 
@@ -68,7 +98,8 @@ def list_templates(type=None):
         if type and row["type"] != type:
             continue
         out.append({key: row[key]
-                    for key in ("id", "type", "mode", "title", "title_en",
+                    for key in ("id", "type", "mode", "category", "tags",
+                                "title", "title_en",
                                 "description", "description_en")})
     return out
 

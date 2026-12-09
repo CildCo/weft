@@ -36,9 +36,11 @@ def events(claims: dict = Depends(require_user)):
 
 
 @router.get("/webhooks")
-def list_(s: Session = Depends(get_session),
+def list_(page: int = 1, page_size: int = 20, q: str | None = None,
+          s: Session = Depends(get_session),
           claims: dict = Depends(require_user)):
-    return service.list_subscriptions(s, claims["project_id"])
+    return service.list_subscriptions(s, claims["project_id"], page,
+                                      page_size, q)
 
 
 @router.post("/webhooks")
@@ -86,9 +88,11 @@ def test(webhook_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/webhooks/{webhook_id}/deliveries")
-def deliveries(webhook_id: int, s: Session = Depends(get_session),
+def deliveries(webhook_id: int, page: int = 1, page_size: int = 20,
+               s: Session = Depends(get_session),
                claims: dict = Depends(require_user)):
     try:
-        return service.list_deliveries(s, claims["project_id"], webhook_id)
+        return service.list_deliveries(s, claims["project_id"], webhook_id,
+                                       page, page_size)
     except ValueError as e:
         raise _value(e)

@@ -544,12 +544,20 @@ def run_rule(session, rule_id: int, project_id: int | None = None) -> QualityRes
     return result
 
 
-def list_results(session, rule_id: int, project_id: int | None = None):
+def list_results(session, rule_id: int, project_id: int | None = None,
+                 page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
     rule = session.get(QualityRule, rule_id)
     if not rule or (project_id is not None and rule.project_id != project_id):
         raise ValueError("rule not found")
-    return (session.query(QualityResult).filter_by(rule_id=rule_id)
-            .order_by(QualityResult.id.desc()).limit(100).all())
+    query = session.query(QualityResult).filter_by(rule_id=rule_id)
+    ordered = query.order_by(QualityResult.id.desc())
+    if page is None:
+        return ordered.limit(100).all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def delete_rule(session, project_id: int, rule_id: int) -> None:

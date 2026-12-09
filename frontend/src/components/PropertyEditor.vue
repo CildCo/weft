@@ -2,13 +2,13 @@
   <div class="property-editor">
     <div v-for="(row, index) in rows" :key="index" class="property-row">
       <el-select v-model="row.key" filterable allow-create
-                 default-first-option size="small" style="width: 260px"
+                 default-first-option size="small" class="property-key"
                  :placeholder="t('props.key')"
                  @change="(key) => onKey(row, key)">
         <el-option v-for="item in suggestions" :key="item.key"
                    :value="item.key" :label="item.key" />
       </el-select>
-      <el-input v-model="row.value" size="small" style="width: 180px"
+      <el-input v-model="row.value" size="small" class="property-value"
                 :placeholder="t('props.value')" />
       <el-button link type="danger" size="small"
                  @click="remove(index)">{{ t("props.remove") }}</el-button>
@@ -58,5 +58,8 @@ function remove(index) {
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
+  flex-wrap: wrap;
 }
+.property-key { flex: 1 1 220px; min-width: 120px; }
+.property-value { flex: 1 1 160px; min-width: 100px; }
 </style>

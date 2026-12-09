@@ -2,6 +2,7 @@ import hashlib
 import io
 import os
 import tempfile
+from pathlib import Path
 
 from odf.files.storage import storage_for
 from odf.models import FileObject
@@ -22,9 +23,14 @@ def _max_bytes():
 
 
 def _out(f):
-    return {"id": f.id, "name": f.name, "content_type": f.content_type,
-            "size": f.size, "sha256": f.sha256, "created_by": f.created_by,
-            "created_at": f.created_at}
+    out = {"id": f.id, "name": f.name, "content_type": f.content_type,
+           "size": f.size, "sha256": f.sha256, "created_by": f.created_by,
+           "created_at": f.created_at}
+    settings = get_settings()
+    if getattr(settings, "file_backend", "local") != "s3":
+        root = Path(getattr(settings, "file_dir", "./data/files"))
+        out["path"] = str((root / f.storage_key).resolve())
+    return out
 
 
 def store_stream(session, project_id, name, content_type, file_obj, actor):
@@ -74,10 +80,18 @@ def store_bytes(session, project_id, name, content_type, data, actor):
                         io.BytesIO(data), actor)
 
 
-def list_files(session, project_id):
-    return [_out(f) for f in session.query(FileObject)
-            .filter_by(project_id=project_id)
-            .order_by(FileObject.id.desc()).all()]
+def list_files(session, project_id, page=None, page_size=20, q=None):
+    from odf.services.pagination import envelope, limits
+    query = session.query(FileObject).filter_by(project_id=project_id)
+    if q:
+        query = query.filter(FileObject.name.ilike("%%%s%%" % q))
+    ordered = query.order_by(FileObject.id.desc())
+    if page is None:
+        return [_out(f) for f in ordered.all()]
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope([_out(f) for f in rows], total, page, page_size)
 
 
 def get_file(session, project_id, file_id):

@@ -108,6 +108,6 @@ watch(() => props.modelValue, (open) => {
 <style scoped>
 .head { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
 .spacer { flex: 1; }
-.muted { font-size: 12px; color: #6b7280; }
-.stats { margin-top: 8px; font-size: 12px; color: #475569; }
+.muted { font-size: var(--text-xs); color: var(--odf-muted); }
+.stats { margin-top: 8px; font-size: var(--text-xs); color: var(--odf-ink); }
 </style>

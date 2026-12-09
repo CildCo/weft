@@ -47,9 +47,9 @@ test("catalog detail exposes preview and activity", async ({ page }) => {
 test("pipeline studio exposes backfill and cursor actions", async ({ page }) => {
   await login(page);
   await page.goto("/ui/#/pipelines/1");
-  await expect(page.getByRole("button", { name: "回填" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "游标" })).toBeVisible();
-  await page.getByRole("button", { name: "游标" }).click();
+  await page.locator(".action-menu-trigger").click();
+  await expect(page.getByRole("menuitem", { name: "回填" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "游标" }).click();
   await expect(page.getByText("增量游标")).toBeVisible();
   await expect(page.getByText("demo_src")).toBeVisible();
 });

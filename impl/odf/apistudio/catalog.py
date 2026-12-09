@@ -33,6 +33,17 @@ def table_column_info(session, datasource, table):
     if datasource.kind == "clickhouse":
         from odf import clickhouse
         return clickhouse.columns(datasource, table)
+    if datasource.kind == "trino":
+        from odf.lakehouse.service import table_columns as trino_columns
+        from odf.trino.client import client_for_datasource
+        client = client_for_datasource(datasource)
+        target = schema or getattr(client, "schema", "")
+        if not target:
+            raise ValueError("trino datasource needs a schema")
+        try:
+            return trino_columns(client, target, name)
+        except Exception:
+            raise ValueError("table not found: %s" % table)
     dsn = get_dsn(datasource)
     args = connect_args_for(datasource.kind, dsn)
     engine = create_engine(dsn, connect_args=args)
@@ -52,3 +63,17 @@ def table_column_info(session, datasource, table):
 
 def table_columns(session, datasource, table):
     return [c["name"] for c in table_column_info(session, datasource, table)]
+
+
+def visual_columns(session, datasource, query):
+    base = table_columns(session, datasource, query.get("table"))
+    joined = {}
+    for item in query.get("joins") or []:
+        if not isinstance(item, dict):
+            continue
+        alias = item.get("alias")
+        table = item.get("table")
+        if not alias or not table:
+            continue
+        joined[alias] = table_columns(session, datasource, table)
+    return base, joined

@@ -1,12 +1,19 @@
 <template>
-  <div class="admin-page">
-    <div class="toolbar">
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("adm.refresh") }}</el-button>
-      <el-button type="primary" @click="openCreate">{{ t("adm.newProject") }}</el-button>
-    </div>
+  <admin-shell name="admin-projects">
+    <filter-bar>
+      <el-input v-model="q" :placeholder="t('adm.searchProjects')"
+                clearable style="width: 220px" />
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("adm.refresh") }}
+        </el-button>
+        <el-button size="small" type="primary" @click="openCreate">
+          {{ t("adm.newProject") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card shadow="never">
+    <section-card flush>
       <el-table :data="projects" size="small" v-loading="loading">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column :label="t('adm.projectName')" min-width="180">
@@ -38,31 +45,26 @@
             <span class="muted">{{ quotaText(row.quota) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('adm.actions')" width="380" fixed="right">
+        <el-table-column class-name="actions-cell" :label="t('adm.actions')" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link @click="openUsage(row)">{{ t("adm.usage") }}</el-button>
-            <el-button link @click="openMembers(row)">{{ t("adm.members") }}</el-button>
-            <el-button link @click="openQuota(row)">{{ t("adm.quotaEdit") }}</el-button>
-            <el-button link @click="openPromote(row)">{{ t("adm.promote") }}</el-button>
             <el-button link @click="openEdit(row)">{{ t("adm.edit") }}</el-button>
-            <el-button link @click="exportBundle(row)">
-              {{ t("adm.exportBundle") }}
-            </el-button>
-            <el-upload :auto-upload="false" :show-file-list="false"
-                       accept=".json,application/json"
-                       :on-change="(file) => importBundle(row, file)">
-              <el-button link>{{ t("adm.importBundle") }}</el-button>
-            </el-upload>
+            <action-menu :items="rowActions"
+                         @command="onRowCommand(row, $event)" />
           </template>
         </el-table-column>
       </el-table>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
       <empty-state v-if="!loading && !projects.length"
                    :title="t('adm.noProjects')"
                    :action-text="t('adm.newProject')" @action="openCreate" />
-    </el-card>
+    </section-card>
+    <input ref="importInput" type="file" accept=".json"
+           style="display: none" @change="onImportFile" />
 
     <el-dialog v-model="dialog" :title="t('adm.newProject')" width="480px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
         <el-form-item :label="t('adm.projectCode')" prop="code">
           <el-input v-model="form.code" placeholder="sales" />
         </el-form-item>
@@ -86,7 +88,7 @@
     </el-dialog>
 
     <el-dialog v-model="editOpen" :title="t('adm.editProject')" width="480px">
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item :label="t('adm.projectName')">
           <el-input v-model="edit.name" />
         </el-form-item>
@@ -112,7 +114,7 @@
     <el-dialog v-model="promoteOpen" :title="t('adm.promoteTitle')"
                width="500px">
       <p class="hint">{{ t("adm.promoteHint") }}</p>
-      <el-form label-width="100px" style="margin-top: 10px">
+      <el-form label-width="96px" style="margin-top: 10px">
         <el-form-item :label="t('adm.promoteSource')">
           <el-select v-model="promoteForm.source_id" style="width: 100%">
             <el-option v-for="p in promoteSources" :key="p.id"
@@ -135,7 +137,7 @@
     </el-dialog>
 
     <el-dialog v-model="quotaOpen" :title="t('adm.quotaEdit')" width="520px">
-      <el-form label-width="110px">
+      <el-form label-width="96px">
         <el-form-item label="CPU">
           <el-input v-model="quota.cpu" placeholder="4" />
         </el-form-item>
@@ -216,7 +218,7 @@
         </el-table-column>
         <el-table-column prop="role" :label="t('adm.projectRole')"
                          width="120" />
-        <el-table-column :label="t('adm.actions')" width="90">
+        <el-table-column class-name="actions-cell" :label="t('adm.actions')" width="90">
           <template #default="{ row }">
             <el-button link type="danger" @click="removeMember(row)">
               {{ t("adm.remove") }}
@@ -226,11 +228,12 @@
       </el-table>
       <empty-state v-if="!members.length" :title="t('adm.noMembers')" />
     </el-drawer>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
+import AdminShell from "../../components/shell/AdminShell.vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../../api";
 import { t } from "../../i18n";
@@ -239,13 +242,67 @@ import EntityIcon from "../../components/EntityIcon.vue";
 import StatusDot from "../../components/StatusDot.vue";
 import StatTile from "../../components/StatTile.vue";
 import JsonView from "../../components/JsonView.vue";
+import FilterBar from "../../components/ui/FilterBar.vue";
+import SectionCard from "../../components/ui/SectionCard.vue";
+import TablePager from "../../components/ui/TablePager.vue";
+import { usePagedList } from "../../composables/usePagedList";
+import ActionMenu from "../../components/ui/ActionMenu.vue";
 
-const projects = ref([]);
+const q = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim() }),
+  fetcher: ({ page, page_size, q: needle }) =>
+    api.get(`/projects/page?page=${page}&page_size=${page_size}` +
+            (needle ? `&q=${encodeURIComponent(needle)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: projects, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize, schedule,
+} = list;
+watch(q, () => schedule(true));
 const promoteSources = computed(() => projects.value.filter(
   (p) => p.id !== promoteForm.target_id));
 const users = ref([]);
 const members = ref([]);
-const loading = ref(false);
+
+const importInput = ref(null);
+const pendingImportRow = ref(null);
+const rowActions = computed(() => [
+  { key: "usage", label: t("adm.usage") },
+  { key: "members", label: t("adm.members") },
+  { key: "quota", label: t("adm.quotaEdit") },
+  { key: "promote", label: t("adm.promote") },
+  { divider: true },
+  { key: "export", label: t("adm.exportBundle") },
+  { key: "import", label: t("adm.importBundle") },
+]);
+
+function onRowCommand(row, command) {
+  if (command === "usage") openUsage(row);
+  else if (command === "members") openMembers(row);
+  else if (command === "quota") openQuota(row);
+  else if (command === "promote") openPromote(row);
+  else if (command === "export") exportBundle(row);
+  else if (command === "import") {
+    pendingImportRow.value = row;
+    if (importInput.value) {
+      importInput.value.value = "";
+      importInput.value.click();
+    }
+  }
+}
+
+async function onImportFile(event) {
+  const file = event.target?.files?.[0];
+  if (file && pendingImportRow.value) {
+    await importBundle(pendingImportRow.value, { raw: file });
+  }
+  pendingImportRow.value = null;
+  event.target.value = "";
+}
 const saving = ref(false);
 const dialog = ref(false);
 const editOpen = ref(false);
@@ -275,14 +332,12 @@ const rules = {
 };
 
 async function load() {
-  loading.value = true;
+  await loadPage(true);
   try {
-    projects.value = await api.get("/projects");
-    users.value = await api.get("/users");
+    const out = await api.get("/users?page=1&page_size=200");
+    users.value = out.items || [];
   } catch (e) {
     ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
   }
 }
 
@@ -315,7 +370,7 @@ async function create() {
                                   name: form.name.trim(),
                                   environment: form.environment });
     dialog.value = false;
-    await load();
+    await loadPage();
     ElMessage.success(t("adm.created"));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -340,7 +395,7 @@ async function saveEdit() {
       environment: edit.environment,
     });
     editOpen.value = false;
-    await load();
+    await loadPage();
     ElMessage.success(t("adm.saved"));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -390,7 +445,7 @@ async function saveQuota() {
   try {
     await api.put(`/projects/${current.value.id}`, { quota: payload });
     quotaOpen.value = false;
-    await load();
+    await loadPage();
     ElMessage.success(t("adm.saved"));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -503,10 +558,9 @@ onMounted(load);
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
 .spacer { flex: 1; }
 .entity-cell { display: inline-flex; align-items: center; gap: 8px; }
-.muted { color: #64748b; font-size: 12px; }
-.hint { color: #94a3b8; font-size: 12px; margin: 0 0 0 110px; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .member-add { display: flex; gap: 8px; margin-bottom: 12px; }
+.usage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 </style>

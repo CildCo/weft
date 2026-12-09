@@ -91,11 +91,19 @@ Node palette: source, filter, select columns, rename, cast, join, aggregate, uni
 ## 9. Engines
 
 - **Submit job**: Spark or Flink SQL.
-  - Spark: name, image, main program (`local://` or `s3://`), arguments, executors and memory.
+  - Spark: choose SQL, Python or Package. SQL and Python are written in the
+    console; the platform stores the code, generates a driver for SQL, mounts
+    it into the cluster and removes it when the job ends. Package mode takes a
+    `local://` or `s3://` path and an optional main class for prebuilt
+    artifacts.
+  - Spark resources: choose a small, medium or large preset, then adjust
+    driver and executor cores, instances and memory. Advanced settings hold
+    the image, Spark version, service account, arguments and Spark
+    configuration key/value pairs.
   - Flink SQL: a script that may contain several statements separated by semicolons, run synchronously or detached. Detached submissions return a job ID.
 - **Run SQL** executes read-only statements through the Flink gateway.
 - **Engine profile** shows the lakehouse mode, default image, gateway configuration and default Spark settings with secrets redacted.
-- Row actions: Cancel a running job, trigger a Savepoint for Flink jobs (target directory optional), or open Details for spec, external ID, error and result.
+- Row actions: Cancel a running job, trigger a Savepoint for Flink jobs (target directory optional), or open Details for structured configuration, external ID, error and result. Raw JSON stays collapsed.
 
 ## 10. Change data capture
 
@@ -107,7 +115,7 @@ Node palette: source, filter, select columns, rename, cast, join, aggregate, uni
 
 ## 11. Legacy module migration
 
-Version 2.0 removes the legacy integration-flow and SQL-interface modules. Upgrading converts every remaining flow into a data pipeline asset and every remaining interface into a data API asset, preserving schedules, keys and published state. A notification links to each migrated asset. Old bookmarks redirect to **Pipelines** and **Data APIs**.
+Version 2.0 removes the earlier integration-flow and SQL-interface modules. Upgrading converts every remaining flow into a data pipeline asset and every remaining interface into a data API asset, preserving schedules, keys and published state. A notification links to each migrated asset. Old bookmarks redirect to **Pipelines** and **Data APIs**.
 
 - Pipelines cover all copy, transformation, engine and scheduling work.
 - APIs cover SQL and visual queries, typed parameters, versioning, approval, call statistics and AK/SK access.
@@ -118,15 +126,16 @@ Version 2.0 removes the legacy integration-flow and SQL-interface modules. Upgra
 Datasets and metrics.
 
 - Creating either opens the editor: choose source, table and columns, then add filters, sorting, grouping and a row limit; the preview panel shows the generated SQL and rows.
+- **Joins**: in visual mode, add up to eight joined tables. Choose the join type (inner, left, right, full), the joined table and an alias, then map a left column to a right column. Columns are referenced as `t.<column>` for the base table and `<alias>.<column>` for joined tables; `t` is the base alias when joins exist. Masks from every joined table still apply to the result.
 - **SQL dataset**: switch the editor to SQL, choose a datasource and write a read-only query (joins are allowed); saving derives the output columns, and metrics, dashboards and apps can use them. SQL datasets do not take parameters; use API Studio when parameters are required.
 - Metrics aggregate with sum, count, average, minimum, maximum or distinct count over the dataset output.
 - **Expression metrics** switch the definition to an aggregate expression such as `sum(amount) / nullif(count(*), 0)`; only columns from the dataset output and `sum/count/avg/min/max/coalesce/nullif/round` are accepted, and expression metrics are disabled on governed datasources.
 - **Time grain**: choose a time column and a day, week, month, quarter or year grain; the metric groups by that bucket and the column behaves as an extra dimension in dashboards, pivots, tables and apps.
 - **Comparison**: compare with the previous period or the same period last year. Preview and dashboards return `<measure>_previous`, `_delta` and `_delta_pct`; date filters on the time column move with the comparison window.
-- Validate, Save and Publish; published datasets can be used by dashboards, apps and APIs.
+- Validate, Save and Publish; publishing opens an impact preview that lists downstream assets and contracts before the version is applied to consumers.
 - **Row policies** append filters per column, operator, value and role; admins are exempt.
 - **Column masking** sets a classification (PII/confidential/sensitive), a mask type (redact, partial, hash, null) and exempt roles.
-- **Versions** lists history and supports rollback; the list page can delete a dataset or metric.
+- **Versions** lists history, supports **Compare** against the current draft and rollback; the list page can delete a dataset or metric.
 - **Lineage** opens the upstream graph and column-level edges for the current dataset, metric, model, API or dashboard without leaving the editor.
 - **Transform models** are the third tab. A model is SQL with a materialization (view, table or incremental), a warehouse layer, optional incremental key and tests. Reference another published model with `{{ ref('key') }}`; publishing records dependencies and lineage. Preview does not materialize; Run queues a job.
 - Model tables are built in a shadow table, tested, then swapped; a failing test leaves the previous table in place. Incremental models can merge by key, Trino models can declare partition columns, and **Infer from SQL** fills column-level lineage sources. See [Transform models](MODELS.md).
@@ -143,7 +152,7 @@ Add metric cards, line/bar/area/pie charts, pivot tables, tables and text; drag 
 - **Map**: upload a GeoJSON FeatureCollection in the widget settings, choose the metric dimension that contains region names and a value column; the widget matches dimension values to feature `properties.<name_property>`, shows a visual scale and supports drill-through.
 - **Scheduled report**: set a six-field cron (second minute hour day month weekday) in the report drawer. The scheduler writes a CSV snapshot file, sends a notification and a `report.ready` webhook event, and keeps the run history; **Run now** generates one immediately.
 - **Share** creates a read-only link with an expiry; links can be copied, embedded with the generated iframe snippet and revoked.
-- **Versions** lists history; the list page deletes dashboards and their share links.
+- **Versions** lists history, supports **Compare** against the current draft and rollback. The toolbar shows a data-freshness badge with the generation time, and a cached badge when the dashboard response came from the query cache. Publishing opens the same downstream impact preview as datasets.
 
 ## 14. Apps
 
@@ -272,14 +281,24 @@ enrolled; otherwise those users cannot sign in.
 
 ## 28. Lakehouse tables
 
-Select a Trino datasource and schema to inspect Iceberg tables.
+Select a Trino datasource and optional schema, then search or page through
+Iceberg tables. Open a table to work in eight tabs:
 
-- **Health** shows file count and size, small files, snapshots, partitions and issues.
-- **Snapshots** lists Iceberg snapshots with time and operation.
-- **Time travel** queries a snapshot id or timestamp.
-- **Maintain** runs file optimization and snapshot expiry with a retention and size threshold.
-- **Schedule** stores a cron maintenance plan; the scheduler queues a job and failures raise an alert.
-- Reading requires a signed-in project user; maintenance and schedules require an editor. See [Lakehouse table management](LAKEHOUSE.md).
+- **Overview** shows file and snapshot counts, partitions, size and issues.
+- **Columns** lists the schema; **Data preview** queries a bounded sample.
+- **Snapshots** lists Iceberg snapshots with time and operation, and can
+  compare two snapshots or roll back to an earlier one.
+- **Files** and **Partitions** show the physical layout and skew.
+- **Maintenance** runs file optimization and snapshot expiry with a retention
+  and size threshold, and stores a cron maintenance plan.
+- **Governance** links the synced table to its catalog asset, lineage,
+  quality rules and access grants.
+- **Ingest** opens a three-step wizard (source table, target, review) and
+  creates an editable pipeline from a source table to a Trino/Iceberg target.
+  Choose append, upsert or CDC, select the primary key when needed, and create
+  the target table if it does not exist.
+- Reading requires a signed-in project user; maintenance, ingestion and
+  schedules require an editor. See [Lakehouse table management](LAKEHOUSE.md).
 
 ## 29. Query history and performance
 

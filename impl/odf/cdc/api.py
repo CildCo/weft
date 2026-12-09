@@ -55,10 +55,16 @@ def create_source(body: SourceIn, session: Session = Depends(get_session),
 
 
 @router.get("/cdc/sources")
-def list_sources(session: Session = Depends(get_session),
+def list_sources(page: int = 1, page_size: int = 20, q: str | None = None,
+                 status: str | None = None,
+                 session: Session = Depends(get_session),
                  claims: dict = Depends(require_user)):
-    return [service.source_out(row)
-            for row in service.list_sources(session, claims["project_id"])]
+    out = service.list_sources(session, claims["project_id"], page,
+                               page_size, q, status)
+    if isinstance(out, dict):
+        out["items"] = [service.source_out(row) for row in out["items"]]
+        return out
+    return [service.source_out(row) for row in out]
 
 
 @router.get("/cdc/sources/{source_id}")

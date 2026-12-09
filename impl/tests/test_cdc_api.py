@@ -105,7 +105,7 @@ def test_list_sources_is_project_scoped(monkeypatch):
                 json={"name": other, "config": _config(), "password": "x"})
 
     rows = client.get("/api/v1/cdc/sources",
-                      headers=_headers(955, project_id=1)).json()
+                      headers=_headers(955, project_id=1)).json()["items"]
     names = [r["name"] for r in rows]
     assert mine in names
     assert other not in names

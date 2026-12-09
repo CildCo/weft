@@ -2,15 +2,17 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from odf.db import get_session
 from odf.models import User
 from odf.services.audit import write_audit
 from odf.services.auth import require_admin, require_platform_admin
+from odf.services.pagination import envelope, page_query
 from odf.services.passwords import validate_password
-from odf.services.users import (create_user, hash_password, list_users,
-                                set_active, set_platform_admin, set_role)
+from odf.services.users import (create_user, hash_password, set_active,
+                                set_platform_admin, set_role)
 
 router = APIRouter()
 
@@ -31,9 +33,38 @@ def _out(u):
 
 
 @router.get("/users")
-def list_(s: Session = Depends(get_session),
+def list_(page: int = 1, page_size: int = 20, q: str | None = None,
+          role: str | None = None, active: bool | None = None,
+          s: Session = Depends(get_session),
           claims: dict = Depends(require_admin)):
-    return [_out(u) for u in list_users(s)]
+    query = s.query(User)
+    if q:
+        query = query.filter(User.username.ilike("%%%s%%" % q))
+    if role:
+        query = query.filter(User.role == role)
+    if active is not None:
+        query = query.filter(User.active.is_(active))
+    rows, total, page, page_size = page_query(
+        query.order_by(User.id), page, page_size)
+    active_admins = (s.query(func.count(User.id))
+                     .filter(User.role == "admin", User.active.is_(True))
+                     .scalar() or 0)
+    platform_query = s.query(User.id).filter(
+        or_(User.platform_admin.is_(True), User.role == "admin"))
+    platform_total = platform_query.count()
+    first_platform = platform_query.order_by(User.id).first()
+    first_platform_id = first_platform[0] if first_platform else None
+    me = str(claims.get("sub") or "")
+    items = []
+    for user in rows:
+        item = _out(user)
+        item["self"] = str(user.id) == me
+        item["last_admin"] = bool(
+            user.role == "admin" and user.active and active_admins <= 1)
+        item["last_platform_admin"] = bool(
+            platform_total <= 1 and first_platform_id == user.id)
+        items.append(item)
+    return envelope(items, total, page, page_size)
 
 
 @router.post("/users")

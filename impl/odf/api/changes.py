@@ -42,13 +42,24 @@ def _target_name(session, action, target):
 
 
 @router.get("/changes")
-def changes(status: str | None = None, s: Session = Depends(get_session),
+def changes(status: str | None = None, page: int = 1, page_size: int = 20,
+            q: str | None = None,
+            s: Session = Depends(get_session),
             claims: dict = Depends(require_user)):
+    out = list_changes(s, status, claims["project_id"], page, page_size, q)
+    if isinstance(out, dict):
+        out["items"] = [
+            {"id": c.id, "action": c.action, "target": c.target,
+             "target_name": _target_name(s, c.action, c.target),
+             "status": c.status, "actor": c.actor,
+             "created_at": c.created_at.isoformat()}
+            for c in out["items"]]
+        return out
     return [{"id": c.id, "action": c.action, "target": c.target,
              "target_name": _target_name(s, c.action, c.target),
              "status": c.status, "actor": c.actor,
              "created_at": c.created_at.isoformat()}
-            for c in list_changes(s, status, claims["project_id"])]
+            for c in out]
 
 
 @router.post("/changes")

@@ -64,33 +64,33 @@ function choose(type) {
 }
 .tile {
   display: flex; flex-direction: column; align-items: flex-start;
-  gap: 3px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px;
-  background: #fff; cursor: pointer; text-align: left;
+  gap: 3px; padding: 10px; border: 1px solid var(--odf-rule-soft); border-radius: 8px;
+  background: var(--odf-surface); cursor: pointer; text-align: left;
 }
-.tile:hover { border-color: #2563eb; }
-.tile b { font-size: 13px; color: #0f172a; }
-.tile small { font-size: 11px; color: #64748b; }
+.tile:hover { border-color: var(--odf-accent); }
+.tile b { font-size: var(--text-sm); color: var(--odf-ink); }
+.tile small { font-size: var(--text-xs); color: var(--odf-muted); }
 .preview {
-  width: 100%; height: 58px; border-radius: 6px; background: #f8fafc;
+  width: 100%; height: 58px; border-radius: 6px; background: var(--odf-canvas);
   display: flex; align-items: flex-end; justify-content: center;
   gap: 4px; padding: 6px; margin-bottom: 4px;
 }
-.shape { display: block; background: #2563eb; border-radius: 2px; }
+.shape { display: block; background: var(--odf-accent); border-radius: 2px; }
 .card .shape { width: 54%; height: 22px; align-self: center; }
 .line .shape, .area .shape {
   width: 70%; height: 30px; clip-path: polygon(0 70%, 25% 40%, 50% 60%,
     75% 15%, 100% 25%, 100% 100%, 0 100%);
 }
 .bar .shape { width: 60%; height: 32px;
-  background: repeating-linear-gradient(90deg, #2563eb 0 8px,
+  background: repeating-linear-gradient(90deg, var(--odf-accent) 0 8px,
     transparent 8px 14px); }
 .pie .shape { width: 34px; height: 34px; border-radius: 50%;
-  background: conic-gradient(#2563eb 0 60%, #93c5fd 60% 100%); }
+  background: conic-gradient(var(--odf-accent) 0 60%, var(--odf-accent-soft) 60% 100%); }
 .pivot .shape, .table .shape { width: 64%; height: 34px;
-  background: repeating-linear-gradient(#2563eb 0 2px, transparent 2px 9px),
-    repeating-linear-gradient(90deg, #2563eb 0 2px, transparent 2px 12px); }
+  background: repeating-linear-gradient(var(--odf-accent) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(90deg, var(--odf-accent) 0 2px, transparent 2px 12px); }
 .map .shape { width: 60%; height: 34px; clip-path: polygon(10% 20%, 40% 5%,
   70% 20%, 95% 10%, 90% 70%, 60% 95%, 25% 80%, 5% 45%); }
 .text .shape { width: 64%; height: 30px;
-  background: repeating-linear-gradient(#94a3b8 0 3px, transparent 3px 9px); }
+  background: repeating-linear-gradient(var(--odf-muted) 0 3px, transparent 3px 9px); }
 </style>

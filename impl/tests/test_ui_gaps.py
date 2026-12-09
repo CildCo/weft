@@ -162,5 +162,5 @@ def test_project_members_can_be_removed():
     r = c.delete("/api/v1/projects/913/members/%d" % uid,
                  headers=_headers(admin))
     assert r.status_code == 204
-    left = c.get("/api/v1/projects/913/members", headers=_headers(admin))
-    assert all(m["user_id"] != uid for m in left.json())
+    left = c.get("/api/v1/projects/913/members", headers=_headers(admin)).json()
+    assert all(m["user_id"] != uid for m in left["items"])

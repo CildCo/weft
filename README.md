@@ -2,10 +2,10 @@
 
 **An API-first, open-source low-code data platform for the full data delivery loop.**
 
-Connect sources, move and transform data, model datasets and metrics, publish
-governed APIs, build dashboards and internal apps, and operate the estate from
-one project-scoped console. External operators can use the same capabilities
-over MCP.
+Connect sources, move and transform data, write Spark SQL or Python jobs,
+model datasets and metrics, publish governed APIs, build dashboards and
+internal apps, and operate the estate from one project-scoped console.
+External operators can use the same capabilities over MCP.
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -22,7 +22,7 @@ over MCP.
 <details>
 <summary>Contents</summary>
 
-- [What's new in 1.1.0](#whats-new-in-110)
+- [What's new in 1.2.0](#whats-new-in-120)
 - [What is Weft?](#what-is-weft)
 - [Explore the console](#explore-the-console)
 - [Why Weft](#why-weft)
@@ -38,31 +38,36 @@ over MCP.
 
 </details>
 
-## What's new in 1.1.0
+## What's new in 1.2.0
 
-Version 1.1.0 is the new baseline for the public project. It packages the
-complete current platform into one release:
+Version 1.2.0 turns the console into a complete authoring surface and makes the
+platform easier to operate at scale:
 
-- **Data products** as first-class assets with owners, SLAs, terms and member
-  assets, plus product packaging and bundle export.
-- **Data standards** management and column-level standard mapping in the
-  catalog, with governed write routes and audit entries.
-- **External metadata import** for dbt manifests and BI metadata, with
-  read-only external datasets in the physical catalog.
-- **Low-code app widgets**: file upload, approval queues, reusable lists and
-  built-in application templates.
-- **Asset trust and lifecycle**: certification, lifecycle notes, run priority,
-  duration SLAs and health views.
-- **Cost attribution and distribution drift** in operations and quality.
-- **Embed SDK, page roles, conditional styles and bulk glossary import** for
-  production-ready sharing and governance.
-- **DuckDB quality rules and pipeline node editing fixes**, verified against a
-  live integration environment.
-- **Product renamed to Weft Data Platform (short: Weft)**, with the stable
-  `odf` technical namespace retained for existing deployments.
-
-The project now counts from 1.1.0. Earlier public releases and tags were
-retired during this reset; the git history remains intact.
+- **Author Spark jobs in the console.** Write SQL or Python, or point at a
+  prebuilt package. The platform stores the code, mounts it into the cluster
+  and removes it when the job ends; SQL is executed by a generated PySpark
+  driver. Resource presets and structured advanced settings replace raw JSON.
+- **A lakehouse control plane.** Open any Iceberg table into an eight-tab
+  drawer with overview, columns, data preview, snapshots, files, partitions,
+  maintenance and governance. Compare or roll back snapshots, and create an
+  editable ingestion pipeline from a source table to a Trino/Iceberg target.
+- **Lists that scale.** Users, members, grants, audit, files, webhooks, jobs,
+  alerts, dependencies, CDC sources, governance, quality and catalog lists now
+  page on the server through one shared pager and paged-list loader.
+- **One console design system.** Five page shells, shared page primitives,
+  a five-step type scale, a 4px spacing base and 6/8/12px radii; every page is
+  checked by static layout rules, a runtime composition audit, accessibility
+  checks and visual baselines.
+- **Editors that share one canvas.** Dashboards and apps gain multi-select,
+  marquee selection, group drag, copy/paste, keyboard nudging, a layers panel,
+  in-editor preview, light/dark/system themes and a responsive stacked layout.
+- **Deeper operations and release loops.** Cron builder with next-run preview,
+  run Gantt and execution logs, a lineage workspace, catalog search facets,
+  asset comments and activity, joins across up to eight tables, version diffs
+  and an impact preview before publishing.
+- **Faster dashboards.** An optional Redis query cache, parallel widget
+  execution with a bounded worker pool, cache and freshness metadata in
+  responses, and a benchmark script for cold and warm latency.
 
 ## What is Weft?
 
@@ -97,16 +102,19 @@ Chinese from the header switch.
 
 | | |
 | --- | --- |
-| ![Catalog](docs/images/catalog.png) **Catalog and profiling.** Table and column search, tags, a masked sample, profiling, quality rules, impact analysis and activity in one detail page. | ![Pipeline Studio](docs/images/pipeline.png) **Pipeline Studio.** Visual DAGs with source, filter, join, aggregate, quality, engine and sink nodes; schema validation, preview, versioned publish, scheduling and bounded backfill. |
-| ![SQL workbench](docs/images/workbench.png) **SQL workbench.** Read-only queries with governed sources, schema completion, result charts, execution plans and CSV export. | ![Metric catalogue](docs/images/metrics.png) **Semantic layer.** A metric catalogue with source dataset, definition, owner and the dashboards and apps that consume it. |
+| ![Catalog](docs/images/catalog.png) **Catalog and profiling.** Table and column search, source and tag facets, tags, a masked sample, profiling, quality rules, impact analysis, comments and activity in one detail page. | ![Pipeline Studio](docs/images/pipeline.png) **Pipeline Studio.** Visual DAGs with source, filter, join, aggregate, quality, engine and sink nodes; schema validation, preview, versioned publish, scheduling and bounded backfill. |
+| ![SQL workbench](docs/images/workbench.png) **SQL workbench.** Read-only queries with governed sources, schema completion, result charts, execution plans, query tabs and CSV export. | ![Metric catalogue](docs/images/metrics.png) **Semantic layer.** A metric catalogue with source dataset, definition, owner, lineage and the dashboards and apps that consume it. |
 | ![Dashboards](docs/images/dashboards.png) **Dashboards.** Cards, charts, tables, maps and text on a 12-column grid, with filters, drill-through, scheduled reports, versioned publish and expiring share links. | ![Data apps](docs/images/apps.png) **Data apps.** Multi-page internal apps with parameters, metric cards, tables, uploads, approval queues and audited forms over published datasets. |
-| ![Data quality](docs/images/quality.png) **Data quality.** Freshness, null, uniqueness, range, enum, drift and schema rules with pass rates, SLA alerts and per-run results. | ![Operations](docs/images/ops.png) **Operations.** Queue and failures, dead-letter replay, alert triage, dependency skips, cost attribution, API calls and audit in one console. |
+| ![Data quality](docs/images/quality.png) **Data quality.** Freshness, null, uniqueness, range, enum, drift and schema rules with pass rates, SLA alerts and per-run results. | ![Operations](docs/images/ops.png) **Operations.** Queue and failures, dead-letter replay, alert triage, dependency skips, cost attribution, API calls, run Gantt and audit in one console. |
 
 ## Why Weft
 
 - **One delivery loop.** Source → pipeline → dataset/metric → API, dashboard,
   app or data product, with lineage, quality, approvals and audit in the same
   product model.
+- **Low-code without hiding the engineering.** Spark jobs, SQL, resources and
+  advanced settings are first-class console forms. Raw configuration remains
+  available when it helps, but it is never the entry point.
 - **Operable by design.** A durable PostgreSQL job queue, retrying workers, a
   single scheduler leader, cursor-safe backfill, health events, metrics and
   backup scripts.
@@ -125,18 +133,19 @@ Chinese from the header switch.
 | Area | What you get |
 | --- | --- |
 | **Data sources** | A connector registry covering relational databases, openGauss, KingbaseES, GaussDB, Dameng DM, ClickHouse, Trino, DuckDB, Hive/Spark Thrift, S3/MinIO, files, HTTP, Elasticsearch, MongoDB, Kafka and Airbyte-protocol sources. Typed forms, capability scopes, pre-save tests, encrypted DSNs, metadata sync and schema-drift alerts. |
-| **Pipeline Studio** | Visual DAGs with source, filter, select, rename, cast, join, aggregate, union, dedupe, quality, Spark, Flink SQL and sink nodes; schema validation; per-node error policy; preview; versioned publish; cron; cursor inspection/reset; bounded backfill; templates and failure handling. |
+| **Pipeline Studio** | Visual DAGs with source, filter, select, rename, cast, join, aggregate, union, dedupe, quality, Spark, Flink SQL and sink nodes; schema validation; per-node error policy; preview; versioned publish; cron; cursor inspection/reset; bounded backfill; templates and failure handling. Spark nodes author SQL or Python in the console. |
 | **API Studio** | Visual single-table queries or guarded SQL; typed parameters; preview/test; approval-gated publish and rollback; generated docs; AK/SK-signed execution at `/openapi/{key}`; a GraphQL gateway with schema introspection at `/openapi/graphql`. |
 | **Model Studio** | Dataset, metric and transform-model assets; visual and SQL datasets; expression metrics; time grains and comparison; SQL models with refs, view/table/incremental materialisations, tests, warehouse layers and column lineage; approval publishing. |
 | **Dashboard Studio** | 12-column dashboards with cards, charts, tables, maps and text; filters and parameter binding; drill-through; GeoJSON maps; scheduled CSV reports; drag/resize editor; versioned publish; read-only runtime, share links and embed snippets. |
 | **App Studio** | Multi-page apps with parameters, bindings, actions, page roles, component styles, conditional highlights, containers, tabs, modals, uploads, approval queues and lists; app templates; public share mode that strips write components. |
 | **Data products** | Product assets with owner, SLA, terms and member assets; packaging and bundle export; cost attribution by project; usage and lineage in one view. |
-| **Lakehouse** | Trino data sources over Apache Iceberg with table health, snapshots, exact snapshot time travel, file optimisation, snapshot expiry and scheduled maintenance. |
-| **Compute engines** | Spark applications through the Spark Operator and Flink SQL through the SQL Gateway: submit, inspect, cancel and savepoint, with a lakehouse profile applied by default. |
+| **Lakehouse** | A control plane over Trino/Iceberg: table drawer with overview, columns, preview, snapshots, files, partitions, maintenance and governance; snapshot compare and rollback; an ingestion wizard that creates an editable pipeline to an Iceberg target; file optimisation, snapshot expiry and scheduled maintenance. |
+| **Compute engines** | Spark applications through the Spark Operator and Flink SQL through the SQL Gateway: author SQL, Python or a package in the console, choose resource presets, submit, inspect, cancel and savepoint, with a lakehouse profile applied by default. |
 | **Change data capture** | Debezium connectors for PostgreSQL, MySQL and Oracle created, paused, resumed and monitored from the platform; changes land in Kafka for Flink or Spark; generated CDC pipelines support schema evolution and deletes. |
-| **Catalog and lineage** | Table and column search, tags, domains and glossary, column-level lineage, downstream impact analysis, OpenLineage events, external metadata import and a JSON catalog export. |
+| **Catalog and lineage** | Table and column search, source/tag facets, tags, domains and glossary, column-level lineage, downstream impact analysis, OpenLineage events, external metadata import and a JSON catalog export. |
 | **Governance** | Column classification and masking, row policies, data standards and column mapping, contracts with freshness/quality checks, quality SLA alerts, approval-gated changes and audit-backed policy updates. |
-| **Operations** | Ops centre, queue summary, retries, dead-letter replay, dependency-aware scheduling, alert assignment and notes, cost attribution, retention and archive, Prometheus metrics and backup/restore. |
+| **Operations** | Ops centre, queue summary, retries, dead-letter replay, dependency-aware scheduling, alert assignment and notes, cost attribution, cron builder, run Gantt, retention and archive, Prometheus metrics and backup/restore. |
+| **Console foundations** | Five shared page shells, one type scale and radius set, server-side pagination with one pager, light/dark/system themes, keyboard and accessibility affordances, automated layout checks and visual baselines. |
 | **Administration** | Platform console for users and roles, projects and quotas, sign-in policy, OIDC/LDAP, branding and announcements, feature flags, engine, CDC, Airbyte and lineage settings, backups and platform audit. |
 | **Open API and MCP** | Management API, signed public gateway, streamable HTTP MCP server, stdio MCP entry point and approval-token-protected write tools. |
 
@@ -250,7 +259,8 @@ development, see [frontend/README.md](frontend/README.md).
 | [Change data capture](docs/STREAMING.md) | Debezium sources and generated CDC pipelines |
 | [Templates](docs/TEMPLATES.md) | Model and pipeline starting points |
 | [Operations](docs/OPERATIONS.md) | Retention, dead letters, datasource limits, system check and HA smoke tests |
-| [Editing experience](docs/INTERACTION.md) | Undo/redo, canvas copy and layout, gallery, backfill preview and run matrix |
+| [Editing experience](docs/INTERACTION.md) | Undo/redo, shared canvas selection, themes, gallery, backfill preview and run matrix |
+| [Design system](DESIGN.md) | Page shells, type scale, spacing, radii, shared primitives and audit rules |
 | [User guide](docs/USER_GUIDE.md) | Every console page and action (also in [Chinese](docs/USER_GUIDE.zh-CN.md)) |
 
 ## Development
@@ -263,6 +273,8 @@ development, see [frontend/README.md](frontend/README.md).
 - Default branch: `main`. Pull requests run unit, integration, browser and Helm checks.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 - Console tests: `cd frontend && npm ci && npx playwright install chromium && npm run test:e2e`.
+- Console quality gates: `npm run check:layout`, `npm run check:ui`,
+  `npm run test:layout`, `npm run test:visual` and `npm run audit:layout`.
 
 ## Community
 

@@ -71,39 +71,41 @@ defineProps({
 <style scoped>
 .page-header {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 4px 2px 14px;
-  border-bottom: 1px solid #eef2f6;
-  margin-bottom: 14px;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--odf-rule-soft);
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
 }
-.text { min-width: 0; }
+.text { min-width: 0; padding-top: 2px; }
 h2 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 650;
-  color: #0f172a;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--odf-ink);
   letter-spacing: -0.01em;
 }
 p {
-  margin: 4px 0 0;
-  color: #64748b;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: var(--space-1) 0 0;
+  color: var(--odf-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
 }
 .actions { margin-left: auto; display: flex; align-items: center;
-           gap: 8px; }
+           gap: var(--space-2); flex: none; }
 .help {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid #dbe3ee;
-  color: #64748b;
+  border: 1px solid var(--odf-rule-soft);
+  color: var(--odf-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-decoration: none;
 }
-.help:hover { border-color: #bfd3ff; color: #1d4ed8; }
+.help:hover { border-color: var(--odf-accent); color: var(--odf-accent); }
 </style>

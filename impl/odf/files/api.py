@@ -15,9 +15,10 @@ def _value(e):
 
 
 @router.get("/files")
-def list_(s: Session = Depends(get_session),
+def list_(page: int = 1, page_size: int = 20, q: str | None = None,
+          s: Session = Depends(get_session),
           claims: dict = Depends(require_user)):
-    return service.list_files(s, claims["project_id"])
+    return service.list_files(s, claims["project_id"], page, page_size, q)
 
 
 @router.post("/files")

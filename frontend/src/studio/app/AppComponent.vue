@@ -276,29 +276,28 @@ function act() {
 
 <style scoped>
 .app-component { min-height: 20px; }
-.heading { font-size: 22px; font-weight: 700; color: #0f172a;
+.heading { font-size: var(--text-xl); font-weight: 700; color: var(--odf-ink);
            line-height: 1.35; }
-.text { font-size: 13px; color: #334155; white-space: pre-wrap;
+.text { font-size: var(--text-sm); color: var(--odf-ink); white-space: pre-wrap;
         line-height: 1.65; }
-.value { font-size: 30px; font-weight: 700; color: #0f172a; }
-.count { font-size: 11px; color: #6b7280; margin-top: 6px; }
+.value { font-size: 30px; font-weight: 700; color: var(--odf-ink); }
+.count { font-size: var(--text-xs); color: var(--odf-muted); margin-top: 6px; }
 .list-box { display: flex; flex-direction: column; gap: 6px; }
 .list-row { display: flex; align-items: center; justify-content: space-between;
-            gap: 10px; padding: 8px 10px; border: 1px solid #e5e7eb;
-            border-radius: 7px; background: #fff; cursor: pointer; }
-.list-row:hover { border-color: #93c5fd; background: #eff6ff; }
+            gap: 10px; padding: 8px 10px; border: 1px solid var(--odf-rule-soft);
+            border-radius: 7px; background: var(--odf-surface); cursor: pointer; }
+.list-row:hover { border-color: var(--odf-accent-soft); background: var(--odf-accent-soft); }
 .list-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.list-main b { font-size: 13px; color: #0f172a; }
-.list-main span { font-size: 11px; color: #64748b; }
-.list-value { font-size: 14px; font-weight: 600; color: #0f172a; }
+.list-main b { font-size: var(--text-sm); color: var(--odf-ink); }
+.list-main span { font-size: var(--text-xs); color: var(--odf-muted); }
+.list-value { font-size: var(--text-sm); font-weight: 600; color: var(--odf-ink); }
 .uploaded { display: flex; align-items: center; gap: 8px; margin-top: 6px;
-            font-size: 12px; color: #334155; }
-.hint { font-size: 11px; color: #94a3b8; margin: 6px 0 0; }
+            font-size: var(--text-xs); color: var(--odf-ink); }
 .approval-head { display: flex; align-items: center; justify-content:
                  space-between; margin-bottom: 6px; }
 .image { width: 100%; height: 100%; min-height: 80px; border-radius: 4px;
-         background: #f1f5f9; }
+         background: var(--odf-canvas-rule); }
 .image-fallback { display: flex; align-items: center; justify-content: center;
                   height: 100%; min-height: 80px; padding: 8px;
-                  font-size: 12px; color: #64748b; }
+                  font-size: var(--text-xs); color: var(--odf-muted); }
 </style>

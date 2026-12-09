@@ -72,8 +72,8 @@ defineExpose({ run });
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .stats { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.err { color: #dc2626; font-size: 12px; }
+.err { color: var(--odf-red); font-size: var(--text-xs); }
 </style>

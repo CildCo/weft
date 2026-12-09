@@ -4,14 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Weft</title>
-    <script type="module" crossorigin src="/ui/assets/index-CAr8FD83.js"></script>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem("odf_theme") || "system";
+          var dark = mode === "dark" || (mode === "system"
+            && window.matchMedia
+            && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) {
+            document.documentElement.dataset.theme = "dark";
+            document.documentElement.classList.add("dark");
+          } else {
+            document.documentElement.dataset.theme = "light";
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/ui/assets/index-C8AGSOXh.js"></script>
     <link rel="modulepreload" crossorigin href="/ui/assets/rolldown-runtime-XKyaHtl9.js">
-    <link rel="modulepreload" crossorigin href="/ui/assets/vendor-element-LAATug0A.js">
-    <link rel="modulepreload" crossorigin href="/ui/assets/vendor-vue-B2duitAe.js">
+    <link rel="modulepreload" crossorigin href="/ui/assets/vendor-element-DSim7VIL.js">
+    <link rel="modulepreload" crossorigin href="/ui/assets/vendor-vue-Bs-rlk72.js">
     <link rel="stylesheet" crossorigin href="/ui/assets/vendor-element-CVU5VGKD.css">
-    <link rel="stylesheet" crossorigin href="/ui/assets/index-DdErlEqO.css">
+    <link rel="stylesheet" crossorigin href="/ui/assets/index-m0doiXTd.css">
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"></div>
   </body>
 </html>

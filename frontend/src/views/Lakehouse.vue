@@ -1,150 +1,134 @@
 <template>
-  <div class="page">
+  <list-page bare name="lakehouse">
     <page-header icon="lakehouse" :title="t('lh.title')"
                  :intro="t('lh.intro')" />
-    <div class="toolbar">
+    <filter-bar>
       <el-select v-model="datasource" filterable style="width: 230px"
-                 @change="load">
+                 :aria-label="t('lh.datasource')" @change="onDatasourceChange">
         <el-option v-for="d in datasources" :key="d.id" :value="d.id"
                    :label="`${d.name} (${d.kind})`" />
       </el-select>
-      <el-input v-model="schema" :placeholder="t('lh.schema')"
-                clearable style="width: 180px" @change="load" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("lh.refresh") }}</el-button>
-      <el-button :disabled="!datasource" @click="openSchedule">
-        {{ t("lh.schedules") }}
-      </el-button>
-    </div>
+      <el-select v-model="schema" filterable allow-create clearable
+                 style="width: 190px" :placeholder="t('lh.schema')"
+                 :aria-label="t('lh.schema')" @change="onSchemaChange">
+        <el-option v-for="name in schemas" :key="name" :value="name"
+                   :label="name" />
+      </el-select>
+      <el-input v-model="search" :placeholder="t('lh.searchTable')"
+                clearable style="width: 200px" />
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("lh.refresh") }}
+        </el-button>
+        <el-button size="small" :disabled="!datasource" @click="openSchedule()">
+          {{ t("lh.schedules") }}
+        </el-button>
+        <el-button v-if="canEdit" size="small" :disabled="!selected.length"
+                   @click="bulkOpen = true">
+          {{ t("lh.bulkMaintain") }} ({{ selected.length }})
+        </el-button>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   :disabled="!datasource" @click="ingestOpen = true">
+          {{ t("lh.ingest") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card shadow="never">
-      <el-table :data="tables" size="small" v-loading="loading">
-        <el-table-column prop="table" :label="t('lh.table')" min-width="200">
+    <section-card flush>
+      <el-table :data="tables" size="small" v-loading="loading"
+                row-key="table" @row-click="onRowClick"
+                @selection-change="selected = $event">
+        <el-table-column type="selection" width="44" />
+        <el-table-column :label="t('lh.table')" min-width="260">
           <template #default="{ row }">
-            <span class="mono">{{ row.table }}</span>
+            <div class="table-name">
+              <span class="mono">{{ row.table }}</span>
+              <el-tag v-if="row.dataset_id" size="small" effect="plain">
+                {{ t("lh.inCatalog") }}
+              </el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column :label="t('lh.columns')" width="100">
           <template #default="{ row }">{{ row.columns?.length || 0 }}</template>
         </el-table-column>
-        <el-table-column :label="t('lh.actions')" min-width="420">
+        <el-table-column class-name="actions-cell" :label="t('lh.actions')"
+                         width="160">
           <template #default="{ row }">
-            <el-button link @click="openHealth(row)">{{ t("lh.health") }}</el-button>
-            <el-button link @click="openSnapshots(row)">{{ t("lh.snapshots") }}</el-button>
-            <el-button link @click="openTimeTravel(row)">{{ t("lh.timeTravel") }}</el-button>
-            <el-button link @click="openMaintain(row)">{{ t("lh.maintain") }}</el-button>
-            <el-button link @click="scheduleFor(row)">{{ t("lh.schedule") }}</el-button>
+            <el-button link @click.stop="showDetail(row)">
+              {{ t("lh.detail") }}
+            </el-button>
+            <span @click.stop>
+              <action-menu :items="rowActions"
+                           @command="onRowCommand(row, $event)" />
+            </span>
           </template>
         </el-table-column>
       </el-table>
-      <empty-state v-if="!loading && !tables.length" :title="t('lh.empty')"
-                   :description="t('lh.intro')" />
-    </el-card>
 
-    <el-drawer v-model="healthOpen" :title="t('lh.health')" size="560px">
-      <template v-if="health">
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item :label="t('lh.status')">
-            <el-tag size="small" :type="healthTone">
-              {{ health.status }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('lh.files')">
-            {{ health.files }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('lh.size')">
-            {{ fmtSize(health.size_bytes) }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('lh.smallFiles')">
-            {{ health.small_files }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('lh.snapshots')">
-            {{ health.snapshots }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="t('lh.partitions')">
-            {{ health.partitions }}
-          </el-descriptions-item>
-        </el-descriptions>
-        <ul v-if="health.issues?.length" class="issues">
-          <li v-for="issue in health.issues" :key="issue">{{ issue }}</li>
-        </ul>
-      </template>
-    </el-drawer>
+      <empty-state v-if="!loading && !datasources.length"
+                   :title="t('lh.noDatasource')"
+                   :description="t('lh.noDatasourceHint')"
+                   :action-text="canEdit ? t('lh.addDatasource') : ''"
+                   @action="goDatasources" />
+      <empty-state v-else-if="!loading && !tables.length"
+                   :title="search ? t('lh.noMatch') : t('lh.empty')"
+                   :description="search ? t('lh.noMatchHint') : t('lh.emptyHint')"
+                   :action-text="t('lh.refresh')" @action="load" />
 
-    <el-drawer v-model="snapshotOpen" :title="t('lh.snapshots')" size="720px">
-      <el-table :data="snapshots" size="small">
-        <el-table-column prop="snapshot_id" label="ID" width="150" />
-        <el-table-column prop="committed_at" :label="t('lh.time')"
-                         min-width="170" />
-        <el-table-column prop="operation" :label="t('lh.operation')"
-                         width="110" />
-        <el-table-column prop="summary" :label="t('lh.summary')" />
-      </el-table>
-    </el-drawer>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="onPageSize" />
+    </section-card>
 
-    <el-dialog v-model="travelOpen" :title="t('lh.timeTravel')" width="760px">
-      <el-form label-width="110px" size="small">
-        <el-form-item :label="t('lh.snapshot')">
-          <el-select v-model="travel.snapshot_id" filterable clearable
-                     style="width: 100%">
-            <el-option v-for="s in snapshots" :key="s.snapshot_id"
-                       :value="s.snapshot_id"
-                       :label="`${s.snapshot_id} · ${s.committed_at}`" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="t('lh.timestamp')">
-          <el-input v-model="travel.timestamp"
-                    placeholder="2026-11-24 10:00:00" />
-        </el-form-item>
-      </el-form>
-      <div class="actions">
-        <el-button size="small" type="primary" :loading="traveling"
-                   @click="runTravel">{{ t("lh.query") }}</el-button>
-      </div>
-      <el-table v-if="travelRows.length" :data="travelRows" size="small"
-                height="320" style="margin-top: 10px">
-        <el-table-column v-for="c in travelColumns" :key="c" :prop="c"
-                         :label="c" min-width="120" />
-      </el-table>
-    </el-dialog>
+    <table-drawer v-model="drawerOpen" :table="selectedTable"
+                  :datasource-id="datasource" :schema="schema"
+                  :initial-tab="initialTab" :can-edit="canEdit"
+                  @refresh="load" @schedule="openScheduleFor" />
 
-    <el-dialog v-model="maintainOpen" :title="t('lh.maintain')" width="560px">
+    <ingest-dialog v-model="ingestOpen" :trino-datasources="datasources"
+                   :default-datasource-id="datasource"
+                   :default-schema="schema" />
+
+    <el-dialog v-model="bulkOpen" :title="t('lh.bulkMaintain')" width="560px">
       <el-form label-width="120px" size="small">
+        <el-form-item :label="t('lh.selectedTables')">
+          <span class="hint">{{ selected.map((row) => row.table).join(", ") }}</span>
+        </el-form-item>
         <el-form-item :label="t('lh.optimize')">
-          <el-switch v-model="maintain.optimize" />
+          <el-switch v-model="bulk.optimize" />
         </el-form-item>
         <el-form-item :label="t('lh.expire')">
-          <el-switch v-model="maintain.expire_snapshots" />
+          <el-switch v-model="bulk.expire_snapshots" />
         </el-form-item>
         <el-form-item :label="t('lh.retention')">
-          <el-input v-model="maintain.retention" placeholder="7d" />
+          <el-input v-model="bulk.retention" placeholder="7d" />
         </el-form-item>
         <el-form-item :label="t('lh.threshold')">
-          <el-input v-model="maintain.file_size_threshold"
-                    placeholder="128MB" />
+          <el-input v-model="bulk.file_size_threshold" placeholder="128MB" />
         </el-form-item>
       </el-form>
-      <el-table v-if="maintain.results.length" :data="maintain.results"
-                size="small">
+      <el-table v-if="bulk.results.length" :data="bulk.results" size="small">
         <el-table-column prop="table" :label="t('lh.table')" />
         <el-table-column prop="optimize" :label="t('lh.optimize')" />
         <el-table-column prop="expire" :label="t('lh.expire')" />
       </el-table>
       <template #footer>
-        <el-button @click="maintainOpen = false">{{ t("lh.close") }}</el-button>
-        <el-button type="primary" :loading="maintain.running"
-                   @click="runMaintain">{{ t("lh.execute") }}</el-button>
+        <el-button @click="bulkOpen = false">{{ t("lh.close") }}</el-button>
+        <el-button type="primary" :loading="bulk.running" @click="runBulk">
+          {{ t("lh.execute") }}
+        </el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="scheduleOpen" :title="t('lh.schedules')" width="760px">
-      <el-form label-width="120px" size="small">
+    <el-dialog v-model="scheduleOpen" :title="t('lh.schedules')" width="820px">
+      <el-form label-width="110px" size="small">
         <el-form-item :label="t('lh.table')">
           <el-input v-model="schedule.table_name"
                     :placeholder="t('lh.allTables')" />
         </el-form-item>
         <el-form-item :label="t('lh.cron')">
-          <el-input v-model="schedule.cron" placeholder="0 0 3 * * *" />
+          <cron-builder v-model="schedule.cron" />
         </el-form-item>
         <el-form-item :label="t('lh.enabled')">
           <el-switch v-model="schedule.enabled" />
@@ -153,6 +137,7 @@
           <el-switch v-model="schedule.optimize" />
           <el-switch v-model="schedule.expire_snapshots"
                      style="margin-left: 16px" />
+          <span class="hint inline">{{ t("lh.expire") }}</span>
         </el-form-item>
         <el-form-item :label="t('lh.retention')">
           <el-input v-model="schedule.retention" placeholder="7d" />
@@ -162,189 +147,221 @@
                     placeholder="128MB" />
         </el-form-item>
       </el-form>
-      <el-button size="small" type="primary" :loading="saving"
+      <el-button v-if="canEdit" size="small" type="primary" :loading="saving"
                  @click="saveSchedule">{{ t("lh.saveSchedule") }}</el-button>
       <el-table :data="schedules" size="small" style="margin-top: 12px">
-        <el-table-column prop="table_name" :label="t('lh.table')" min-width="120">
+        <el-table-column prop="table_name" :label="t('lh.table')" min-width="140">
           <template #default="{ row }">{{ row.table_name || "*" }}</template>
         </el-table-column>
-        <el-table-column prop="cron" :label="t('lh.cron')" width="130" />
-        <el-table-column prop="last_status" :label="t('lh.status')" width="90" />
-        <el-table-column :label="t('lh.actions')" width="150">
+        <el-table-column prop="cron" :label="t('lh.cron')" width="150" />
+        <el-table-column prop="last_status" :label="t('lh.status')" width="100" />
+        <el-table-column class-name="actions-cell" :label="t('lh.actions')"
+                         width="170">
           <template #default="{ row }">
-            <el-button link @click="runSchedule(row)">{{ t("lh.runNow") }}</el-button>
-            <el-button link type="danger" @click="removeSchedule(row)">
+            <el-button v-if="canEdit" link @click="runSchedule(row)">
+              {{ t("lh.runNow") }}
+            </el-button>
+            <el-button v-if="canEdit" link type="danger"
+                       @click="removeSchedule(row)">
               {{ t("lh.delete") }}
             </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { api, errMsg } from "../api";
+import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
+import ListPage from "../components/ui/ListPage.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
 import EmptyState from "../components/EmptyState.vue";
+import CronBuilder from "../components/CronBuilder.vue";
+import TableDrawer from "./lakehouse/TableDrawer.vue";
+import IngestDialog from "./lakehouse/IngestDialog.vue";
 
+const router = useRouter();
+const canEdit = canWrite();
 const datasources = ref([]);
 const datasource = ref(null);
+const schemas = ref([]);
 const schema = ref("");
 const tables = ref([]);
+const total = ref(0);
 const loading = ref(false);
-const healthOpen = ref(false);
-const snapshotOpen = ref(false);
-const travelOpen = ref(false);
-const maintainOpen = ref(false);
+const search = ref("");
+const page = ref(1);
+const pageSize = ref(20);
+const drawerOpen = ref(false);
+const selectedTable = ref(null);
+const initialTab = ref("overview");
+const ingestOpen = ref(false);
 const scheduleOpen = ref(false);
-const health = ref(null);
-const snapshots = ref([]);
-const travelRows = ref([]);
-const travelColumns = ref([]);
-const traveling = ref(false);
-const maintain = reactive({ row: null, optimize: true,
-                            expire_snapshots: true, retention: "7d",
-                            file_size_threshold: "128MB", results: [],
-                            running: false });
-const schedule = reactive({ table_name: "", cron: "0 0 3 * * *",
-                            enabled: true, optimize: true,
-                            expire_snapshots: true, retention: "7d",
-                            file_size_threshold: "128MB" });
 const schedules = ref([]);
 const saving = ref(false);
-const travel = reactive({ snapshot_id: null, timestamp: "" });
+const selected = ref([]);
+const bulkOpen = ref(false);
+const bulk = reactive({
+  optimize: true, expire_snapshots: true, retention: "7d",
+  file_size_threshold: "128MB", running: false, results: [],
+});
+const schedule = reactive({
+  table_name: "", cron: "0 0 3 * * *", enabled: true,
+  optimize: true, expire_snapshots: true, retention: "7d",
+  file_size_threshold: "128MB",
+});
 
-const healthTone = computed(() => ({
-  ok: "success", warning: "warning", critical: "danger",
-}[health.value?.status] || "info"));
+const rowActions = computed(() => {
+  const items = [{ key: "preview", label: t("lh.preview") }];
+  if (canEdit) items.push({ key: "query", label: t("lh.openQuery") });
+  items.push(
+    { key: "snapshots", label: t("lh.snapshots") },
+    { key: "maintain", label: t("lh.maintain") },
+    { key: "schedule", label: t("lh.schedule") },
+  );
+  return items;
+});
 
-function fmtSize(value) {
-  const n = Number(value || 0);
-  if (n > 1024 ** 3) return (n / 1024 ** 3).toFixed(1) + " GB";
-  if (n > 1024 ** 2) return (n / 1024 ** 2).toFixed(1) + " MB";
-  if (n > 1024) return (n / 1024).toFixed(1) + " KB";
-  return n + " B";
+let searchTimer = null;
+
+watch(search, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    page.value = 1;
+    load();
+  }, 300);
+});
+
+function onDatasourceChange() {
+  page.value = 1;
+  schema.value = "";
+  loadSchemas();
+  load();
 }
 
-function params(row) {
-  return `datasource_id=${datasource.value}` +
-    (schema.value ? `&schema=${encodeURIComponent(schema.value)}` : "") +
-    (row ? `&table=${encodeURIComponent(row)}` : "");
+function onSchemaChange() {
+  page.value = 1;
+  load();
+}
+
+function changePage(next) {
+  page.value = next;
+  load();
+}
+
+function onPageSize() {
+  page.value = 1;
+  load();
+}
+
+async function loadSchemas() {
+  if (!datasource.value) {
+    schemas.value = [];
+    return;
+  }
+  try {
+    const result = await api.get(
+      `/lakehouse/schemas?datasource_id=${datasource.value}`);
+    schemas.value = result.schemas || [];
+  } catch (error) {
+    schemas.value = [];
+  }
 }
 
 async function load() {
   if (!datasource.value) return;
   loading.value = true;
   try {
-    const q = `datasource_id=${datasource.value}` +
-      (schema.value ? `&schema=${encodeURIComponent(schema.value)}` : "");
-    const r = await api.get(`/lakehouse/tables?${q}`);
-    tables.value = r.tables || [];
-    schema.value = r.schema || schema.value;
-  } catch (e) {
-    ElMessage.error(errMsg(e));
+    const params = new URLSearchParams({
+      datasource_id: datasource.value,
+      page: page.value,
+      page_size: pageSize.value,
+    });
+    if (schema.value) params.set("schema", schema.value);
+    if (search.value.trim()) params.set("q", search.value.trim());
+    const result = await api.get(`/lakehouse/tables?${params.toString()}`);
+    tables.value = result.tables || [];
+    total.value = result.total ?? tables.value.length;
+    selected.value = [];
+    if (result.schema) {
+      schema.value = result.schema;
+      if (!schemas.value.includes(result.schema)) {
+        schemas.value = [result.schema, ...schemas.value];
+      }
+    }
+  } catch (error) {
+    ElMessage.error(errMsg(error));
   } finally {
     loading.value = false;
   }
 }
 
-async function openHealth(row) {
-  try {
-    health.value = await api.get(
-      `/lakehouse/tables/${encodeURIComponent(row.table)}/health?` +
-      params());
-    healthOpen.value = true;
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  }
+function showDetail(row, tabName = "overview") {
+  selectedTable.value = row;
+  initialTab.value = tabName;
+  drawerOpen.value = true;
 }
 
-async function openSnapshots(row) {
-  try {
-    const r = await api.get(
-      `/lakehouse/tables/${encodeURIComponent(row.table)}/snapshots?` +
-      params());
-    snapshots.value = r.snapshots || [];
-    snapshotOpen.value = true;
-    maintain.row = row.table;
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  }
+function onRowClick(row, column) {
+  if (column?.type === "selection") return;
+  showDetail(row);
 }
 
-async function openTimeTravel(row) {
-  maintain.row = row.table;
-  await openSnapshots(row);
-  snapshotOpen.value = false;
-  travel.snapshot_id = snapshots.value[0]?.snapshot_id || null;
-  travel.timestamp = "";
-  travelRows.value = [];
-  travelOpen.value = true;
+function onRowCommand(row, command) {
+  if (command === "preview") showDetail(row, "data");
+  else if (command === "snapshots") showDetail(row, "snapshots");
+  else if (command === "maintain") showDetail(row, "maintenance");
+  else if (command === "schedule") openScheduleFor(row.table);
+  else if (command === "query") queryTable(row);
 }
 
-async function runTravel() {
-  traveling.value = true;
-  try {
-    const r = await api.post(
-      `/lakehouse/tables/${encodeURIComponent(maintain.row)}/time-travel`, {
-        datasource_id: datasource.value,
-        schema_name: schema.value || null,
-        snapshot_id: travel.snapshot_id || null,
-        timestamp: travel.snapshot_id ? null : (travel.timestamp || null),
-        limit: 100,
-      });
-    travelColumns.value = r.columns || [];
-    travelRows.value = r.rows || [];
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    traveling.value = false;
-  }
-}
-
-function openMaintain(row) {
-  maintain.row = row.table;
-  maintain.results = [];
-  maintainOpen.value = true;
-}
-
-async function runMaintain() {
-  maintain.running = true;
-  try {
-    const r = await api.post("/lakehouse/maintain", {
+function queryTable(row) {
+  router.push({
+    path: "/workbench",
+    query: {
       datasource_id: datasource.value,
-      schema_name: schema.value || null,
-      tables: [maintain.row],
-      optimize: maintain.optimize,
-      expire_snapshots: maintain.expire_snapshots,
-      retention: maintain.retention,
-      file_size_threshold: maintain.file_size_threshold,
-    });
-    maintain.results = r.results || [];
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    maintain.running = false;
-  }
+      schema: schema.value,
+      table: row.table,
+      autorun: "1",
+    },
+  });
 }
 
-async function openSchedule() {
+function goDatasources() {
+  router.push("/datasources");
+}
+
+function openSchedule() {
+  schedule.table_name = "";
+  openScheduleDialog();
+}
+
+function openScheduleFor(tableName) {
+  schedule.table_name = tableName;
+  openScheduleDialog();
+}
+
+async function openScheduleDialog() {
   scheduleOpen.value = true;
+  await loadSchedules();
+}
+
+async function loadSchedules() {
   try {
     schedules.value = await api.get(
       `/lakehouse/maintenance?datasource_id=${datasource.value}`);
-  } catch (e) {
-    ElMessage.error(errMsg(e));
+  } catch (error) {
+    ElMessage.error(errMsg(error));
   }
-}
-
-function scheduleFor(row) {
-  schedule.table_name = row.table;
-  openSchedule();
 }
 
 async function saveSchedule() {
@@ -356,11 +373,40 @@ async function saveSchedule() {
       ...schedule,
     });
     ElMessage.success(t("lh.saved"));
-    await openSchedule();
-  } catch (e) {
-    ElMessage.error(errMsg(e));
+    await loadSchedules();
+  } catch (error) {
+    ElMessage.error(errMsg(error));
   } finally {
     saving.value = false;
+  }
+}
+
+async function runBulk() {
+  try {
+    await ElMessageBox.confirm(t("lh.maintainConfirm"), t("lh.bulkMaintain"),
+                               { type: "warning" });
+  } catch (error) {
+    return;
+  }
+  bulk.running = true;
+  bulk.results = [];
+  try {
+    const result = await api.post("/lakehouse/maintain", {
+      datasource_id: datasource.value,
+      schema_name: schema.value || null,
+      tables: selected.value.map((row) => row.table),
+      optimize: bulk.optimize,
+      expire_snapshots: bulk.expire_snapshots,
+      retention: bulk.retention,
+      file_size_threshold: bulk.file_size_threshold,
+    });
+    bulk.results = result.results || [];
+    ElMessage.success(t("lh.maintainQueued"));
+    await load();
+  } catch (error) {
+    ElMessage.error(errMsg(error));
+  } finally {
+    bulk.running = false;
   }
 }
 
@@ -368,9 +414,9 @@ async function runSchedule(row) {
   try {
     await api.post(`/lakehouse/maintenance/${row.id}/run`, {});
     ElMessage.success(t("lh.queued"));
-    await openSchedule();
-  } catch (e) {
-    ElMessage.error(errMsg(e));
+    await loadSchedules();
+  } catch (error) {
+    ElMessage.error(errMsg(error));
   }
 }
 
@@ -378,9 +424,9 @@ async function removeSchedule(row) {
   try {
     await ElMessageBox.confirm(t("lh.deleteConfirm"), t("lh.schedules"));
     await api.del(`/lakehouse/maintenance/${row.id}`);
-    await openSchedule();
-  } catch (e) {
-    if (e !== "cancel") ElMessage.error(errMsg(e));
+    await loadSchedules();
+  } catch (error) {
+    if (error !== "cancel") ElMessage.error(errMsg(error));
   }
 }
 
@@ -390,20 +436,19 @@ onMounted(async () => {
     datasources.value = rows.filter((d) => d.kind === "trino");
     if (datasources.value.length) {
       datasource.value = datasources.value[0].id;
+      await loadSchemas();
       await load();
     }
-  } catch (e) {
-    ElMessage.error(errMsg(e));
+  } catch (error) {
+    ElMessage.error(errMsg(error));
   }
 });
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px;
-           flex-wrap: wrap; }
-.spacer { flex: 1; }
-.mono { font-family: ui-monospace, monospace; font-size: 12px; }
-.issues { margin: 12px 0 0; padding-left: 18px; color: #b45309;
-          font-size: 12px; }
-.actions { display: flex; justify-content: flex-end; }
+.table-name { display: flex; align-items: center; gap: 8px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
+.pager { display: flex; justify-content: flex-end; padding: 12px 16px; }
+.hint { color: var(--odf-muted); font-size: var(--text-xs); }
+.hint.inline { margin-left: 8px; }
 </style>

@@ -1,17 +1,24 @@
 <template>
-  <div class="page">
-    <page-header icon="api" :title="t('menu.apis')" :intro="t('api.intro')" />
-    <div class="toolbar">
+  <list-page name="apis" icon="api"
+             :title="t('menu.apis')" :intro="t('api.intro')">
+    <template #actions>
+      <el-button v-if="canEdit" size="small" type="primary"
+                 @click="create">{{ t("api.new") }}</el-button>
+    </template>
+    <template #filters>
       <el-input v-model="q" :placeholder="t('api.search')" clearable
                 style="width: 260px" @keyup.enter="search"
                 @clear="search" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("api.refresh") }}</el-button>
-      <el-button @click="openGraphql">{{ t("api.graphql") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="create">{{ t("api.new") }}</el-button>
-    </div>
-    <el-card shadow="never">
-      <el-table :data="rows" size="small" v-loading="loading">
+    </template>
+    <template #filters-actions>
+      <el-button size="small" @click="openGraphql">
+        {{ t("api.graphql") }}
+      </el-button>
+      <el-button size="small" @click="load" :loading="loading">
+        {{ t("api.refresh") }}
+      </el-button>
+    </template>
+    <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column :label="t('api.name')" min-width="210">
           <template #default="{ row }">
             <span class="entity-cell">
@@ -33,7 +40,7 @@
                           ? t('api.published') : t('api.draft')" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('api.actions')" width="180">
+        <el-table-column class-name="actions-cell" :label="t('api.actions')" width="180">
           <template #default="{ row }">
             <el-button link @click="$router.push(`/apis/${row.id}`)">
               {{ t("api.edit") }}
@@ -44,14 +51,12 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-if="total > pageSize" class="pager"
-                     layout="total, prev, pager, next"
-                     :total="total" :page-size="pageSize"
-                     :current-page="page" @current-change="changePage" />
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
       <empty-state v-if="!loading && !rows.length"
                    :title="t('api.empty')" :description="t('api.intro')"
                    :action-text="canEdit ? t('api.new') : ''" @action="create" />
-    </el-card>
     <el-dialog v-model="graphqlOpen" :title="t('api.graphql')" width="760px">
       <el-descriptions :column="1" border size="small">
         <el-descriptions-item :label="t('api.graphqlEndpoint')">
@@ -76,7 +81,7 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
@@ -87,7 +92,8 @@ import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
-import PageHeader from "../components/PageHeader.vue";
+import ListPage from "../components/ui/ListPage.vue";
+import TablePager from "../components/ui/TablePager.vue";
 import StatusDot from "../components/StatusDot.vue";
 
 const route = useRoute();
@@ -146,6 +152,12 @@ function changePage(next) {
   load();
 }
 
+function changePageSize(next) {
+  pageSize.value = next;
+  page.value = 1;
+  load();
+}
+
 async function create() {
   try {
     const { value } = await ElMessageBox.prompt(t("api.namePrompt"), t("api.new"), {
@@ -188,8 +200,7 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
 }
-.toolbar { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
 .spacer { flex: 1; }
-.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .pager { margin-top: 12px; justify-content: flex-end; }
 </style>

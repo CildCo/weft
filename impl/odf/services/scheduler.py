@@ -24,3 +24,22 @@ def cron_to_trigger(expr: str, timezone=None) -> CronTrigger:
     return CronTrigger(second=sec, minute=minute, hour=hour,
                        day=dom, month=mon, day_of_week=dow,
                        timezone=timezone)
+
+
+def next_run_times(expr: str, count: int = 5, timezone=None, now=None):
+    from datetime import datetime as _datetime
+
+    trigger = cron_to_trigger(expr, timezone)
+    base = now or (_datetime.now(timezone) if timezone
+                   else _datetime.now())
+    runs = []
+    previous = None
+    cursor = base
+    while len(runs) < max(1, int(count)):
+        fire = trigger.get_next_fire_time(previous, cursor)
+        if fire is None or fire in runs:
+            break
+        runs.append(fire)
+        previous = fire
+        cursor = fire
+    return runs

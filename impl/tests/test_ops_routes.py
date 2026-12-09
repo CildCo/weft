@@ -61,9 +61,9 @@ def test_ops_routes_are_project_scoped():
     c = TestClient(app)
     h = _h()
     assert c.get("/api/v1/ops/summary", headers=h).status_code == 200
-    jobs = c.get("/api/v1/ops/jobs", headers=h).json()
+    jobs = c.get("/api/v1/ops/jobs", headers=h).json()["items"]
     assert [j["id"] for j in jobs] == [9311]
-    alerts = c.get("/api/v1/ops/alerts", headers=h).json()
+    alerts = c.get("/api/v1/ops/alerts", headers=h).json()["items"]
     assert [a["id"] for a in alerts] == [9411]
     assert c.post("/api/v1/ops/jobs/9312/retry",
                   headers=h).status_code == 404
@@ -125,7 +125,7 @@ def test_ops_audit_shows_usernames():
         s.commit()
     try:
         rows = TestClient(app).get(f"/api/v1/ops/audit?action={action}",
-                                   headers=_h()).json()
+                                   headers=_h()).json()["items"]
         with SessionLocal() as s:
             username = s.get(User, 1).username
         assert [r["actor"] for r in rows] == ["ops_u1", username]

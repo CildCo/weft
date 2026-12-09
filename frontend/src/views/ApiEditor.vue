@@ -1,12 +1,15 @@
 <template>
-  <div class="api-page">
+  <page-shell archetype="form" name="api-editor">
+    <div class="editor-frame">
     <div class="head">
       <el-button link @click="$router.push('/apis')":aria-label="t('common.back')">←</el-button>
       <el-input v-model="name" size="small" style="width: 240px"
-                @change="rename" />
+                :aria-label="t('api.name')" @change="rename" />
       <el-tag size="small" :type="enabled ? 'success' : 'info'">
         {{ enabled ? t("aed.published") : t("aed.draft") }}
       </el-tag>
+        <save-state :dirty="draftDirty" :saving="draftSaving"
+                    :saved="draftSaved" />
       <span class="key mono">{{ key }}</span>
       <favorite-button type="api" :id="id" />
       <div class="spacer" />
@@ -34,6 +37,7 @@
         <div v-if="content.mode === 'sql'" class="sql-ds">
           <span>{{ t("aed.datasource") }}</span>
           <el-select v-model="content.query.datasource_id" size="small"
+                     :aria-label="t('ded.datasource')"
                      style="width: 220px">
             <el-option v-for="d in datasources" :key="d.id" :value="d.id"
                        :label="d.name" />
@@ -109,10 +113,12 @@
     </el-drawer>
     <lineage-drawer v-model="lineageOpen" :asset-id="id" />
     <governance-drawer v-model="governanceOpen" :asset-id="id" />
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -128,6 +134,7 @@ import ApiDocs from "../studio/api/ApiDocs.vue";
 import LineageDrawer from "../components/LineageDrawer.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
 import { useDraftSafety } from "../draftSafety";
+import SaveState from "../components/ui/SaveState.vue";
 import { normalizeContent } from "../studio/api/content";
 
 const route = useRoute();
@@ -187,6 +194,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function rename() {
   try {
@@ -267,26 +276,26 @@ onMounted(load);
 </script>
 
 <style scoped>
-.api-page { height: calc(100vh - 104px); display: flex; flex-direction: column;
-            background: #f8fafc; border: 1px solid #e5e7eb;
-            border-radius: 10px; overflow: hidden; }
+.editor-frame { height: calc(100vh - 104px); display: flex; flex-direction: column;
+            background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+            border-radius: var(--radius-md); overflow: hidden; }
 .head { height: 52px; display: flex; align-items: center; gap: 8px;
-        padding: 0 12px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+        padding: 0 12px; background: var(--odf-surface); border-bottom: 1px solid var(--odf-rule-soft); }
 .spacer { flex: 1; }
-.key { font-size: 12px; color: #6b7280; }
+.key { font-size: var(--text-xs); color: var(--odf-muted); }
 .mono { font-family: ui-monospace, monospace; }
 .stat-row { display: flex; gap: 12px; margin-bottom: 8px; }
-.stat { flex: 1; border: 1px solid #e5e7eb; border-radius: 8px;
+.stat { flex: 1; border: 1px solid var(--odf-rule-soft); border-radius: var(--radius-md);
         padding: 10px 12px; display: flex; flex-direction: column;
-        gap: 4px; background: #fff; }
-.stat span { color: #6b7280; font-size: 12px; }
-.stat b { font-size: 20px; color: #0f172a; }
+        gap: 4px; background: var(--odf-surface); }
+.stat span { color: var(--odf-muted); font-size: var(--text-xs); }
+.stat b { font-size: var(--text-lg); color: var(--odf-ink); }
 .body { flex: 1; display: grid; grid-template-columns: 210px 1fr 360px;
         min-height: 0; }
-.left { background: #fff; border-right: 1px solid #e5e7eb; overflow: auto; }
-.center { min-width: 0; overflow: auto; background: #fff; }
-.right { background: #fff; border-left: 1px solid #e5e7eb; overflow: auto; }
+.left { background: var(--odf-surface); border-right: 1px solid var(--odf-rule-soft); overflow: auto; }
+.center { min-width: 0; overflow: auto; background: var(--odf-surface); }
+.right { background: var(--odf-surface); border-left: 1px solid var(--odf-rule-soft); overflow: auto; }
 .mode { padding: 10px 12px; }
 .sql-ds { display: flex; gap: 8px; align-items: center; padding: 10px 12px 0;
-          font-size: 13px; }
+          font-size: var(--text-sm); }
 </style>

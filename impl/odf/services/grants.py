@@ -94,16 +94,31 @@ def request_by_key(session, key, grantee_project_id, user, note=""):
     return request_access(session, asset.id, grantee_project_id, user, note)
 
 
-def list_requests(session, project_id, direction="outgoing"):
+def list_requests(session, project_id, direction="outgoing", page=None,
+                  page_size=20, q=None):
+    from odf.services.pagination import envelope, limits
     query = session.query(AssetRequest)
+    if q:
+        from sqlalchemy import or_
+        query = query.join(Asset, Asset.id == AssetRequest.asset_id)
+        like = "%%%s%%" % q
+        query = query.filter(or_(Asset.name.ilike(like),
+                                 Asset.key.ilike(like)))
     if direction == "incoming":
         query = query.filter_by(owner_project_id=project_id)
     elif direction == "outgoing":
         query = query.filter_by(grantee_project_id=project_id)
     else:
         raise ValueError("direction must be outgoing or incoming")
-    return [_request_dict(session, row)
-            for row in query.order_by(AssetRequest.id.desc()).limit(200)]
+    ordered = query.order_by(AssetRequest.id.desc())
+    if page is None:
+        return [_request_dict(session, row)
+                for row in ordered.limit(200)]
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope([_request_dict(session, row) for row in rows],
+                    total, page, page_size)
 
 
 def decide_request(session, request_id, owner_project_id, actor, approve):
@@ -143,15 +158,31 @@ def decide_request(session, request_id, owner_project_id, actor, approve):
     return _request_dict(session, row)
 
 
-def list_grants(session, owner_project_id, asset_id=None, asset_type=None):
+def list_grants(session, owner_project_id, asset_id=None, asset_type=None,
+                page=None, page_size=20, q=None):
+    from odf.services.pagination import envelope, limits
     query = (session.query(AssetGrant)
              .filter_by(owner_project_id=owner_project_id, revoked_at=None))
     if asset_id:
         query = query.filter_by(asset_id=asset_id)
     if asset_type:
         query = query.filter_by(asset_type=asset_type)
+    if q:
+        from sqlalchemy import or_
+        query = query.join(Asset, Asset.id == AssetGrant.asset_id)
+        like = "%%%s%%" % q
+        query = query.filter(or_(Asset.name.ilike(like),
+                                 Asset.key.ilike(like)))
+    ordered = query.order_by(AssetGrant.id.desc())
+    if page is None:
+        grants = ordered.all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        grants = ordered.offset((page - 1) * page_size).limit(page_size).all()
     out = []
-    for grant in query.order_by(AssetGrant.id.desc()).all():
+    for grant in grants:
         asset = session.get(Asset, grant.asset_id)
         out.append({"id": grant.id, "asset_id": grant.asset_id,
                     "asset_type": grant.asset_type,
@@ -162,7 +193,9 @@ def list_grants(session, owner_project_id, asset_id=None, asset_type=None):
                         session, grant.grantee_project_id),
                     "granted_by": grant.granted_by,
                     "created_at": grant.created_at})
-    return out
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def revoke_grant(session, grant_id, owner_project_id, actor):
@@ -187,14 +220,31 @@ def _column_names(content):
     return out
 
 
-def shared_assets(session, project_id):
-    grants = (session.query(AssetGrant)
-              .filter_by(grantee_project_id=project_id, revoked_at=None)
-              .order_by(AssetGrant.id.desc()).all())
+def shared_assets(session, project_id, page=None, page_size=20, q=None):
+    from odf.services.pagination import envelope, limits
+    query = (session.query(AssetGrant)
+             .join(Asset, Asset.id == AssetGrant.asset_id)
+             .filter(AssetGrant.grantee_project_id == project_id,
+                     AssetGrant.revoked_at.is_(None),
+                     Asset.enabled.is_(True),
+                     Asset.published_version_id.isnot(None)))
+    if q:
+        from sqlalchemy import or_
+        like = "%%%s%%" % q
+        query = query.filter(or_(Asset.name.ilike(like),
+                                 Asset.key.ilike(like)))
+    ordered = query.order_by(AssetGrant.id.desc())
+    if page is None:
+        grants = ordered.all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        grants = ordered.offset((page - 1) * page_size).limit(page_size).all()
     out = []
     for grant in grants:
         asset = session.get(Asset, grant.asset_id)
-        if not asset or not asset.enabled or not asset.published_version_id:
+        if not asset:
             continue
         out.append({"grant_id": grant.id, "asset_id": asset.id,
                     "asset_type": asset.type, "name": asset.name,
@@ -204,7 +254,9 @@ def shared_assets(session, project_id):
                     "description": asset.description,
                     "granted_by": grant.granted_by,
                     "created_at": grant.created_at})
-    return out
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def shared_asset(session, project_id, asset_id):

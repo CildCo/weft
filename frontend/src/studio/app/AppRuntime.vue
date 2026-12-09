@@ -135,16 +135,16 @@ function openDetail(row) {
 <style scoped>
 .runtime { padding: 4px; }
 .filters { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
-           margin-bottom: 14px; padding: 10px; background: #f8fafc;
-           border: 1px solid #e5e7eb; border-radius: 0; }
+           margin-bottom: 14px; padding: 10px; background: var(--odf-canvas);
+           border: 1px solid var(--odf-rule-soft); border-radius: 0; }
 .filter { display: flex; flex-direction: column; gap: 4px;
-          font-size: 12px; color: #475569; }
-.component { background: #fff; border: 1px solid #e5e7eb;
+          font-size: var(--text-xs); color: var(--odf-ink); }
+.component { background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
              border-radius: 0; padding: 12px; margin-bottom: 12px; }
-.title { font-weight: 600; font-size: 13px; margin-bottom: 8px;
-         color: #0f172a; }
-.component.tone-info { border-color: #93c5fd; background: #eff6ff; }
-.component.tone-success { border-color: #86efac; background: #f0fdf4; }
-.component.tone-warning { border-color: #fcd34d; background: #fffbeb; }
-.component.tone-danger { border-color: #fca5a5; background: #fef2f2; }
+.title { font-weight: 600; font-size: var(--text-sm); margin-bottom: 8px;
+         color: var(--odf-ink); }
+.component.tone-info { border-color: var(--odf-accent-soft); background: var(--odf-accent-soft); }
+.component.tone-success { border-color: #86efac; background: var(--odf-accent-soft); }
+.component.tone-warning { border-color: #fcd34d; background: var(--odf-warning-soft); }
+.component.tone-danger { border-color: #fca5a5; background: var(--odf-accent-soft); }
 </style>

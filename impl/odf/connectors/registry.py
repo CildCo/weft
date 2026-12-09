@@ -172,7 +172,7 @@ SPECS = [
                 field("username", default="default"), field("password"),
                 field("secure", options=["false", "true"])]},
     {"kind": "trino", "label": "Trino / Iceberg", "group": "analytics",
-     "capabilities": _caps(),
+     "capabilities": _caps(sink=True),
      "fields": [field("host"), field("port", default=8080),
                 field("catalog"), field("schema"), field("username"),
                 field("password"),

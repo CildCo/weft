@@ -17,6 +17,8 @@ class SinkExecutor(NodeExecutor):
         if not isinstance(pks, list):
             pks = [pks]
         dag = {"sink_table": config["table"], "pk": pks,
-               "mode": config.get("mode") or "upsert"}
+               "mode": config.get("mode") or "upsert",
+               "create": bool(config.get("create")),
+               "evolve": bool(config.get("evolve"))}
         sink_for(ds, dag).write(table.to_pylist())
         return table

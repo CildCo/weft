@@ -48,7 +48,7 @@ def main(profile: str = "full") -> int:
     schema.create_mart(pg.dsn("mart"), codes)
     for code, meta in seeded["projects"].items():
         project_admin = seed_platform.Client(
-            base, f"{code}-admin", "AdminPassw0rd!")
+            base, f"{code}-admin", "BenchPassw0rd!")
         project_admin.login(meta["project_id"])
         ds = seed_platform.seed_datasources(project_admin, _dsns())
         project_admin.post(f"/datasources/{ds['shop']}/sync")

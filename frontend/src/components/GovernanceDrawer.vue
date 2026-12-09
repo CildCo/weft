@@ -4,7 +4,7 @@
              @update:model-value="$emit('update:modelValue', $event)"
              @open="load">
     <div v-loading="loading">
-      <el-form label-width="130px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item :label="t('gov.domain')">
           <el-select v-model="form.domain_id" clearable
                      style="width: 100%">
@@ -20,12 +20,11 @@
             <el-input v-model="form.sla" placeholder="每日 08:00 前" />
           </el-form-item>
           <el-form-item :label="t('gov.schema')">
-            <el-input v-model="form.schemaText"
-                      placeholder="id, order_no, amount" />
+            <tags-field v-model="form.schemaText"
+                        placeholder="id, order_no, amount" />
           </el-form-item>
-          <el-form-item :label="t('gov.quality')">
-            <el-input v-model="form.qualityText" type="textarea" :rows="4"
-                      placeholder='[{"kind":"not_null","column":"id"}]' />
+          <el-form-item :label="t('gov.quality')" class="quality-item">
+            <quality-checks :key="assetId" v-model="form.quality" />
           </el-form-item>
           <el-form-item :label="t('gov.notes')">
             <el-input v-model="form.notes" type="textarea" :rows="3" />
@@ -61,6 +60,8 @@ import { ElMessage } from "element-plus";
 import { api, errMsg } from "../api";
 import { t } from "../i18n";
 import StatTile from "./StatTile.vue";
+import TagsField from "./ui/TagsField.vue";
+import QualityChecks from "./governance/QualityChecks.vue";
 
 const props = defineProps({
   modelValue: Boolean,
@@ -75,7 +76,7 @@ const domains = ref([]);
 const usage = ref(null);
 const form = reactive({
   domain_id: null, owner: "", sla: "", notes: "",
-  schemaText: "", qualityText: "[]",
+  schemaText: "", quality: [],
 });
 
 async function load() {
@@ -95,7 +96,7 @@ async function load() {
       form.sla = contract.sla || "";
       form.notes = contract.notes || "";
       form.schemaText = (contract.schema || []).join(", ");
-      form.qualityText = JSON.stringify(contract.quality || [], null, 2);
+      form.quality = contract.quality || [];
       try {
         usage.value = await api.get(`/assets/${props.assetId}/usage`);
       } catch {
@@ -110,16 +111,14 @@ async function load() {
 }
 
 async function save() {
-  let quality = [];
-  if (props.mode === "asset" && form.qualityText.trim()) {
-    try {
-      quality = JSON.parse(form.qualityText);
-    } catch {
-      ElMessage.error(t("gov.qualityInvalid"));
+  const quality = form.quality || [];
+  for (const check of quality) {
+    if (check.kind !== "sql" && !String(check.column || "").trim()) {
+      ElMessage.error(t("gov.qualityColumnRequired"));
       return;
     }
-    if (!Array.isArray(quality)) {
-      ElMessage.error(t("gov.qualityInvalid"));
+    if (check.kind === "sql" && !String(check.sql || "").trim()) {
+      ElMessage.error(t("gov.qualitySqlRequired"));
       return;
     }
   }

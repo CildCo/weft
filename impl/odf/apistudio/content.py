@@ -1,4 +1,4 @@
-from odf.apistudio.catalog import table_columns
+from odf.apistudio.catalog import visual_columns
 from odf.apistudio.compiler import (CompileError, compile_visual, render_sql)
 from odf.apistudio.params import (ParamError, sample_values,
                                   validate_param_defs)
@@ -43,8 +43,9 @@ def validate_content(session, content, project_id):
                                  "datasource does not belong to project"))
             else:
                 try:
-                    columns = table_columns(session, ds, query.get("table"))
-                    compile_visual(query, columns, samples)
+                    columns, joined = visual_columns(session, ds, query)
+                    compile_visual(query, columns, samples,
+                                   join_columns=joined)
                 except (ValueError, CompileError) as e:
                     errs.append(_err("query", str(e)))
     elif mode == "sql":

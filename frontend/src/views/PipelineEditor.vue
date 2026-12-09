@@ -1,6 +1,9 @@
 <template>
-  <StudioShell :title="title" :cron="cron" :published="published"
-               :enabled="enabled" :saving="saving"
+  <StudioShell name="pipeline-editor" back="/pipelines"
+               :title="title" :cron="cron" :published="published"
+               :enabled="enabled" :saving="saving || draftSaving"
+               :dirty="draftDirty" :saved="draftSaved"
+               :asset-type="'pipeline'" :asset-id="id"
                :can-undo="canUndo" :can-redo="canRedo"
                @undo="history.undo" @redo="history.redo"
                @rename="title = $event" @rename-save="renameSave"
@@ -241,6 +244,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function validate() {
   try {
@@ -436,3 +441,7 @@ async function toggle() {
 
 onMounted(load);
 </script>
+
+<style scoped>
+.preview-line { margin: 0 0 4px; font-size: var(--text-xs); }
+</style>

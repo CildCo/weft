@@ -1,14 +1,27 @@
 <template>
-  <div class="page">
+  <list-page bare name="quality">
     <page-header icon="quality" :title="t('menu.quality')"
-                 :intro="t('quality.intro')" />
-    <div class="toolbar">
+                 :intro="t('quality.intro')">
+      <template #actions>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   @click="openCreate">{{ t("quality.new") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
       <el-input v-model="q" :placeholder="t('quality.search')" clearable style="width: 220px"
                 :prefix-icon="Search" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("quality.refresh") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="openCreate">{{ t("quality.new") }}</el-button>
-    </div>
+      <el-select v-model="datasetFilter" clearable filterable
+                 style="width: 230px" :placeholder="t('quality.allDatasets')"
+                 :aria-label="t('quality.allDatasets')">
+        <el-option v-for="item in datasets" :key="item.id" :value="item.id"
+                   :label="`${item.schema}.${item.table}`" />
+      </el-select>
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("quality.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
     <div class="summary-row">
       <stat-tile icon="quality" :label="t('quality.rulesTotal')"
@@ -23,8 +36,8 @@
                    : summary.avg >= 60 ? 'warning' : 'danger'" />
     </div>
 
-    <el-card class="card" shadow="never">
-      <el-table :data="filtered" size="small" v-loading="loading">
+    <section-card flush>
+      <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="id" :label="t('quality.id')" width="70" />
         <el-table-column :label="t('quality.name')" min-width="200">
           <template #default="{ row }">
@@ -73,6 +86,7 @@
         <el-table-column :label="t('quality.passRate')" width="150">
           <template #default="{ row }">
             <el-progress v-if="row.pass_rate !== null"
+                         :aria-label="row.name"
                          :percentage="row.pass_rate"
                          :status="row.pass_rate >= 90 ? 'success'
                            : row.pass_rate >= 60 ? 'warning' : 'exception'"
@@ -80,27 +94,27 @@
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('quality.actions')" width="240" fixed="right">
+        <el-table-column class-name="actions-cell" :label="t('quality.actions')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button v-if="canEdit" link @click="run(row)">{{ t("quality.run") }}</el-button>
-            <el-button v-if="canEdit" link @click="openSchedule(row)">
-              {{ t("quality.schedule") }}
-            </el-button>
-            <el-button link @click="showResults(row)">{{ t("quality.results") }}</el-button>
-            <el-button v-if="canEdit" link type="danger" @click="removeRule(row)">{{ t("quality.delete") }}</el-button>
+            <action-menu :items="rowActions" @command="onRowCommand(row, $event)" />
           </template>
         </el-table-column>
       </el-table>
-      <empty-state v-if="!loading && !filtered.length"
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
+      <empty-state v-if="!loading && !rows.length"
                    :title="t('quality.empty')"
                    :description="t('quality.intro')"
                    :action-text="canEdit ? t('quality.new') : ''"
                    @action="openCreate" />
-    </el-card>
+    </section-card>
 
     <el-dialog v-model="dialog" :title="t('quality.createTitle')" width="560px">
       <el-form ref="formRef" :model="form" :rules="formRules"
-               label-width="100px">
+               label-width="96px">
+        <form-section :title="t('quality.sectionRule')">
         <el-form-item :label="t('quality.name')" prop="name">
           <el-input v-model="form.name" />
         </el-form-item>
@@ -136,6 +150,8 @@
                        :label="`${c.name} (${c.type})`" />
           </el-select>
         </el-form-item>
+        </form-section>
+        <form-section :title="t('quality.sectionParams')">
         <el-form-item v-if="form.kind === 'freshness'" :label="t('quality.maxAge')">
           <el-input-number v-model="form.max_age_hours" :min="1" />
         </el-form-item>
@@ -146,21 +162,23 @@
           <el-switch v-model="form.allow_null" />
         </el-form-item>
         <el-form-item v-if="form.kind === 'accepted_values'" :label="t('quality.allowedValues')">
-          <el-input v-model="form.values_text" placeholder="ok,failed,pending" />
+          <tags-field v-model="form.values_text"
+                      placeholder="ok, failed, pending" />
         </el-form-item>
         <el-form-item v-if="form.kind === 'accepted_values'" :label="t('quality.allowNull')">
           <el-switch v-model="form.allow_null" />
         </el-form-item>
         <el-form-item v-if="form.kind === 'schema'" :label="t('quality.expected')">
-          <el-input v-model="form.expected_text" placeholder="id,email,created_at" />
+          <tags-field v-model="form.expected_text"
+                      placeholder="id, email, created_at" />
         </el-form-item>
         <el-form-item v-if="form.kind === 'schema'" :label="t('quality.allowExtra')">
           <el-switch v-model="form.allow_extra" />
         </el-form-item>
         <template v-if="form.kind === 'custom_sql'">
           <el-form-item :label="t('quality.sql')">
-            <el-input v-model="form.custom_sql" type="textarea" :rows="5"
-                      placeholder="select * from table where ..." />
+            <code-editor v-model="form.custom_sql" language="sql"
+                         min-height="150px" :label="t('quality.sql')" />
           </el-form-item>
           <el-form-item :label="t('quality.expect')">
             <el-select v-model="form.expect" style="width: 100%">
@@ -196,9 +214,10 @@
             <el-input-number v-model="form.window" :min="3" :max="50" />
           </el-form-item>
         </template>
+        </form-section>
+        <form-section :title="t('quality.sectionSchedule')">
         <el-form-item :label="t('quality.schedule')">
-          <el-input v-model="form.schedule_cron"
-                    :placeholder="t('quality.schedulePlaceholder')" />
+          <cron-builder v-model="form.schedule_cron" />
         </el-form-item>
         <el-form-item :label="t('quality.alertOnFail')">
           <el-switch v-model="form.alert_on_fail" />
@@ -211,6 +230,7 @@
             <el-input-number v-model="form.max" />
           </el-form-item>
         </template>
+        </form-section>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">{{ t("quality.cancel") }}</el-button>
@@ -220,10 +240,9 @@
 
     <el-dialog v-model="scheduleDialog" :title="t('quality.schedule')"
                width="460px">
-      <el-form label-width="110px">
+      <el-form label-width="96px">
         <el-form-item :label="t('quality.schedule')">
-          <el-input v-model="scheduleForm.schedule_cron"
-                    :placeholder="t('quality.schedulePlaceholder')" />
+          <cron-builder v-model="scheduleForm.schedule_cron" />
         </el-form-item>
         <el-form-item :label="t('quality.alertOnFail')">
           <el-switch v-model="scheduleForm.alert_on_fail" />
@@ -293,14 +312,19 @@
           </template>
         </el-table-column>
       </el-table>
+      <table-pager :page="resultsPage" :page-size="resultsSize"
+                   :total="resultsTotal"
+                   @update:page="changeResultsPage"
+                   @update:page-size="changeResultsSize" />
       <el-empty v-if="!results.length" :description="t('quality.noResults')" />
     </el-drawer>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import ListPage from "../components/ui/ListPage.vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 import { api, canWrite, errMsg, getProject } from "../api";
@@ -308,14 +332,42 @@ import { fmtDate, t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import FormSection from "../components/ui/FormSection.vue";
 import StatusDot from "../components/StatusDot.vue";
 import JsonView from "../components/JsonView.vue";
 import StatTile from "../components/StatTile.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import TagsField from "../components/ui/TagsField.vue";
+import CodeEditor from "../components/ui/CodeEditor.vue";
+import CronBuilder from "../components/CronBuilder.vue";
+import { usePagedList } from "../composables/usePagedList";
 
 const router = useRouter();
+const route = useRoute();
 
-const rows = ref([]);
+const stats = ref({ total: 0, failing: 0, avg: null });
 const canEdit = canWrite();
+const rowActions = computed(() => {
+  const items = [];
+  if (canEdit) {
+    items.push({ key: "schedule", label: t("quality.schedule") });
+  }
+  items.push({ key: "results", label: t("quality.results") });
+  if (canEdit) {
+    items.push({ divider: true },
+               { key: "delete", label: t("quality.delete"), danger: true });
+  }
+  return items;
+});
+
+function onRowCommand(row, command) {
+  if (command === "schedule") openSchedule(row);
+  else if (command === "results") showResults(row);
+  else if (command === "delete") removeRule(row);
+}
 const formRef = ref(null);
 const formRules = computed(() => ({
   name: [{ required: true, message: t("quality.nameDatasetRequired"),
@@ -325,20 +377,13 @@ const formRules = computed(() => ({
                 trigger: "change" }],
 }));
 
-const summary = computed(() => {
-  const all = rows.value;
-  const failing = all.filter((r) => r.last_status && r.last_status !== "pass")
-    .length;
-  const rates = all.filter((r) => typeof r.pass_rate === "number")
-    .map((r) => r.pass_rate);
-  const avg = rates.length
-    ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null;
-  return { total: all.length, failing, avg };
-});
+const summary = computed(() => stats.value);
 const datasets = ref([]);
 const columns = ref([]);
 const results = ref([]);
-const loading = ref(false);
+const resultsPage = ref(1);
+const resultsSize = ref(20);
+const resultsTotal = ref(0);
 const saving = ref(false);
 const dialog = ref(false);
 const scheduleDialog = ref(false);
@@ -350,6 +395,34 @@ const trendRow = ref(null);
 const resultDrawer = ref(false);
 const current = ref({});
 const q = ref("");
+const datasetFilter = ref(
+  route.query.dataset_id ? Number(route.query.dataset_id) : null);
+watch(() => route.query.dataset_id, (value) => {
+  datasetFilter.value = value ? Number(value) : null;
+});
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim(),
+                    dataset_id: datasetFilter.value }),
+  fetcher: ({ page, page_size, q: needle, dataset_id: datasetId }) => {
+    const params = new URLSearchParams({
+      page: String(page), page_size: String(page_size),
+    });
+    if (needle) params.set("q", needle);
+    if (datasetId) params.set("dataset_id", String(datasetId));
+    return api.get(`/quality/rules?${params.toString()}`).then((out) => {
+      stats.value = out.stats || { total: 0, failing: 0, avg: null };
+      return out;
+    });
+  },
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize, schedule,
+} = list;
+watch([q, datasetFilter], () => schedule(true));
 const form = reactive({
   schedule_cron: "", alert_on_fail: false,
   name: "", dataset_id: null, kind: "not_null", column_name: "",
@@ -359,10 +432,6 @@ const form = reactive({
   deviation_pct: 30, window: 10,
   drift_mean_pct: 30, drift_null_pct: 10,
 });
-
-const filtered = computed(() =>
-  rows.value.filter((r) => !q.value || r.name.toLowerCase().includes(q.value.toLowerCase()))
-);
 
 function kindLabel(k) {
   return {
@@ -380,16 +449,17 @@ function datasetName(id) {
   return d ? `${d.schema}.${d.table}` : `#${id}`;
 }
 
-async function load() {
-  loading.value = true;
+async function loadDatasets() {
   try {
-    rows.value = (await api.get("/quality/rules?page_size=200")).items || [];
     datasets.value = await api.get("/catalog/datasets");
   } catch (e) {
     ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
   }
+}
+
+async function load() {
+  await loadPage();
+  await loadDatasets();
 }
 
 async function removeRule(row) {
@@ -542,10 +612,30 @@ async function run(row) {
   }
 }
 
+async function loadResults() {
+  const out = await api.get(
+    `/quality/rules/${current.value.id}/results` +
+    `?page=${resultsPage.value}&page_size=${resultsSize.value}`);
+  results.value = out.items || [];
+  resultsTotal.value = out.total || 0;
+}
+
+function changeResultsPage(next) {
+  resultsPage.value = next;
+  loadResults().catch((e) => ElMessage.error(errMsg(e)));
+}
+
+function changeResultsSize(next) {
+  resultsSize.value = next;
+  resultsPage.value = 1;
+  loadResults().catch((e) => ElMessage.error(errMsg(e)));
+}
+
 async function showResults(row) {
   current.value = row;
+  resultsPage.value = 1;
   try {
-    results.value = await api.get(`/quality/rules/${row.id}/results`);
+    await loadResults();
     try {
       const trend = await api.get("/quality/trends?days=30");
       trendRow.value = (trend.rules || []).find((item) => item.id === row.id)
@@ -584,14 +674,14 @@ onMounted(load);
   gap: 8px;
 }
 .card {
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--odf-rule-soft);
 }
 .mono {
   font-family: Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
-.muted { color: #64748b; font-size: 12px; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .trend-head {
   display: flex;
   align-items: center;
@@ -599,5 +689,8 @@ onMounted(load);
   margin-bottom: 10px;
 }
 .spacer { flex: 1; }
-.hint { color: #6b7280; font-size: 12px; }
+.alert-tag { margin-left: 6px; }
+.trend-block { margin-top: 12px; padding: 10px 12px;
+               border: 1px solid var(--odf-rule-soft);
+               border-radius: var(--radius-md); }
 </style>

@@ -30,15 +30,15 @@ function display(value) {
 <style scoped>
 .diff-view { display: flex; flex-direction: column; gap: 8px; }
 .diff-row {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--odf-rule-soft);
   border-radius: 8px;
   padding: 8px 10px;
-  background: #fff;
+  background: var(--odf-surface);
 }
 .diff-key {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
-  color: #64748b;
+  font-size: var(--text-xs);
+  color: var(--odf-muted);
   margin-bottom: 6px;
 }
 .diff-pair {
@@ -49,12 +49,12 @@ function display(value) {
 }
 .side {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 6px 8px;
   border-radius: 6px;
   word-break: break-all;
 }
-.before { background: #fef2f2; color: #b91c1c; }
-.after { background: #f0fdf4; color: #15803d; }
-.arrow { color: #94a3b8; }
+.before { background: var(--odf-accent-soft); color: var(--odf-red); }
+.after { background: var(--odf-accent-soft); color: var(--odf-green); }
+.arrow { color: var(--odf-muted); }
 </style>

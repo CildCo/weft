@@ -1,20 +1,24 @@
 <template>
-  <div class="page">
+  <list-page bare name="webhooks">
     <page-header icon="webhook" :title="t('menu.webhooks')"
-                 :intro="t('hooks.intro')" />
-    <div class="toolbar">
+                 :intro="t('hooks.intro')">
+      <template #actions>
+        <el-button v-if="canEdit" type="primary" size="small"
+                   @click="openCreate">{{ t("hooks.create") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
       <el-tag size="small" type="info">HMAC Webhook</el-tag>
-      <div class="spacer" />
-      <el-button size="small" @click="load" :loading="loading">
-        {{ t("hooks.refresh") }}
-      </el-button>
-      <el-button v-if="canEdit" type="primary" size="small"
-                 @click="openCreate">
-        {{ t("hooks.create") }}
-      </el-button>
-    </div>
+      <el-input v-model="q" :placeholder="t('hooks.search')" clearable
+                style="width: 220px" />
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("hooks.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card shadow="never">
+    <section-card flush>
       <el-table :data="rows" size="small" :empty-text="t('hooks.empty')">
         <el-table-column prop="name" :label="t('hooks.colName')"
                          min-width="140" />
@@ -46,30 +50,24 @@
             <span v-else class="hint">-</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('hooks.colActions')" width="230">
+        <el-table-column class-name="actions-cell" :label="t('hooks.colActions')" width="150">
           <template #default="{ row }">
             <el-button link @click="showDeliveries(row)">
               {{ t("hooks.records") }}
             </el-button>
-            <el-button v-if="canEdit" link @click="test(row)">
-              {{ t("hooks.test") }}
-            </el-button>
-            <el-button v-if="canEdit" link @click="openEdit(row)">
-              {{ t("hooks.edit") }}
-            </el-button>
-            <el-button v-if="canEdit" link type="danger"
-                       @click="remove(row)">
-              {{ t("hooks.delete") }}
-            </el-button>
+            <action-menu :items="rowActions" @command="onRowCommand(row, $event)" />
           </template>
         </el-table-column>
       </el-table>
-    </el-card>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
+    </section-card>
 
     <el-dialog v-model="dialog"
                :title="form.id ? t('hooks.editTitle') : t('hooks.createTitle')"
                width="560px">
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item :label="t('hooks.name')" required>
           <el-input v-model="form.name" />
         </el-form-item>
@@ -133,16 +131,26 @@
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
       </el-table>
+      <table-pager :page="deliveryPage" :page-size="deliveryPageSize"
+                   :total="deliveryTotal" :page-sizes="[10, 20, 50]"
+                   @update:page="setDeliveryPage"
+                   @update:page-size="setDeliveryPageSize" />
     </el-drawer>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
+import ListPage from "../components/ui/ListPage.vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg, getRole } from "../api";
 import { fmtDate, t } from "../i18n";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
 function tr(key, vars = {}) {
   return Object.entries(vars).reduce(
@@ -150,14 +158,57 @@ function tr(key, vars = {}) {
 }
 
 const canEdit = ["editor", "approver", "admin"].includes(getRole());
-const rows = ref([]);
+const rowActions = computed(() => {
+  const items = [];
+  if (canEdit) {
+    items.push({ key: "test", label: t("hooks.test") },
+               { key: "edit", label: t("hooks.edit") });
+  }
+  if (canEdit) {
+    items.push({ divider: true },
+               { key: "delete", label: t("hooks.delete"), danger: true });
+  }
+  return items;
+});
+
+function onRowCommand(row, command) {
+  if (command === "test") test(row);
+  else if (command === "edit") openEdit(row);
+  else if (command === "delete") remove(row);
+}
+const q = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim() }),
+  fetcher: ({ page, page_size, q: needle }) =>
+    api.get(`/webhooks?page=${page}&page_size=${page_size}` +
+            (needle ? `&q=${encodeURIComponent(needle)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load, setPage, setPageSize, schedule,
+} = list;
+watch(q, () => schedule(true));
 const eventOptions = ref([]);
-const loading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
 const drawer = ref(false);
-const deliveries = ref([]);
 const current = ref(null);
+const deliveryList = usePagedList({
+  pageSize: 10,
+  immediate: false,
+  fetcher: ({ page, page_size }) => api.get(
+    `/webhooks/${current.value?.id}/deliveries?page=${page}` +
+    `&page_size=${page_size}`),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: deliveries, total: deliveryTotal, page: deliveryPage,
+  pageSize: deliveryPageSize, load: loadDeliveryPage,
+  setPage: setDeliveryPage, setPageSize: setDeliveryPageSize,
+} = deliveryList;
 const createdSecret = ref("");
 const form = reactive({ id: null, name: "", url: "", events: [],
                         enabled: true, secret: "", rotate_secret: false });
@@ -167,15 +218,11 @@ function fmt(v) {
   return fmtDate(v);
 }
 
-async function load() {
-  loading.value = true;
+async function loadEvents() {
   try {
-    rows.value = await api.get("/webhooks");
     eventOptions.value = await api.get("/webhooks/events");
   } catch (e) {
     ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
   }
 }
 
@@ -259,25 +306,17 @@ async function showDeliveries(row) {
   drawer.value = true;
 }
 
-async function loadDeliveries() {
+function loadDeliveries() {
   if (!current.value) return;
-  try {
-    deliveries.value = await api.get(
-      `/webhooks/${current.value.id}/deliveries`);
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  }
+  return loadDeliveryPage(true);
 }
 
-onMounted(load);
+onMounted(() => { load(); loadEvents(); });
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; align-items: center;
-           margin-bottom: 12px; }
-.title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.title { font-size: var(--text-md); font-weight: 700; color: var(--odf-ink); }
 .spacer { flex: 1; }
-.hint { color: #6b7280; font-size: 12px; }
-.mono { font-family: ui-monospace, monospace; font-size: 12px;
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs);
         word-break: break-all; }
 </style>

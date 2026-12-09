@@ -1,6 +1,6 @@
 <template>
-  <div class="admin-page">
-    <el-form label-width="140px" class="form">
+  <admin-shell name="admin-identity">
+    <el-form label-width="96px" class="form">
       <el-card shadow="never">
         <template #header><b>{{ t("adm.loginPolicy") }}</b></template>
         <el-form-item :label="t('adm.sessionHours')">
@@ -21,7 +21,7 @@
         <template #header>
           <div class="card-head">
             <b>OIDC</b>
-            <el-switch v-model="identity.oidc.enabled" />
+            <el-switch v-model="identity.oidc.enabled" aria-label="OIDC" />
           </div>
         </template>
         <el-form-item label="Issuer">
@@ -42,7 +42,8 @@
           <el-input v-model="identity.oidc.scopes" />
         </el-form-item>
         <el-form-item :label="t('adm.autoProvision')">
-          <el-switch v-model="identity.oidc.auto_provision" />
+          <el-switch v-model="identity.oidc.auto_provision"
+                       :aria-label="t('adm.autoProvision')" />
         </el-form-item>
         <el-form-item>
           <el-button :loading="testing" @click="testOidc">
@@ -55,7 +56,7 @@
         <template #header>
           <div class="card-head">
             <b>LDAP</b>
-            <el-switch v-model="identity.ldap.enabled" />
+            <el-switch v-model="identity.ldap.enabled" aria-label="LDAP" />
           </div>
         </template>
         <el-form-item label="URL">
@@ -74,7 +75,8 @@
                     :placeholder="t('adm.secretPlaceholder')" show-password />
         </el-form-item>
         <el-form-item :label="t('adm.autoProvision')">
-          <el-switch v-model="identity.ldap.auto_provision" />
+          <el-switch v-model="identity.ldap.auto_provision"
+                       :aria-label="t('adm.autoProvision')" />
         </el-form-item>
         <el-form-item>
           <el-button :loading="testing" @click="testLdap">
@@ -89,10 +91,11 @@
         </el-button>
       </div>
     </el-form>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
+import AdminShell from "../../components/shell/AdminShell.vue";
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, errMsg } from "../../api";
@@ -179,13 +182,12 @@ async function testLdap() {
 </script>
 
 <style scoped>
-.form :deep(.el-card) { margin-bottom: 14px; border-radius: 10px; }
+.form :deep(.el-card) { margin-bottom: 14px; border-radius: var(--radius-md); }
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.hint { margin-left: 10px; color: #94a3b8; font-size: 12px; }
-.warn { color: #b45309; font-size: 12px; margin: 6px 0 0; }
+.warn { color: var(--odf-amber); font-size: var(--text-xs); margin: 6px 0 0; }
 .actions { display: flex; justify-content: flex-end; }
 </style>

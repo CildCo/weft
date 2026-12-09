@@ -1,22 +1,29 @@
 <template>
-  <div class="page">
-    <page-header icon="pipeline" :title="t('menu.pipelines')"
-                 :intro="t('pipe.intro')" />
-    <div class="toolbar">
+  <list-page name="pipelines" icon="pipeline"
+             :title="t('menu.pipelines')" :intro="t('pipe.intro')">
+    <template #actions>
+      <el-button v-if="canEdit" size="small" @click="templateOpen = true">
+        {{ t("tpl.button") }}
+      </el-button>
+      <el-button v-if="canEdit" size="small" type="primary"
+                 @click="create">{{ t("pipe.newPipeline") }}</el-button>
+    </template>
+    <template #filters>
       <el-input v-model="q" :placeholder="t('pipe.search')" clearable
                 style="width: 260px" @keyup.enter="search"
                 @clear="search" />
-      <el-button @click="load" :loading="loading">{{ t("pipe.refresh") }}</el-button>
-      <el-button v-if="canEdit" type="danger" :disabled="!selected.length"
-                 @click="removeSelected">
+    </template>
+    <template #filters-actions>
+      <el-button v-if="canEdit" size="small" type="danger"
+                 :disabled="!selected.length" @click="removeSelected">
         {{ t("pipe.deleteSelected").replace("{n}", selected.length) }}
       </el-button>
-      <el-button v-if="canEdit" @click="templateOpen = true">{{ t("tpl.button") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="create">{{ t("pipe.newPipeline") }}</el-button>
-    </div>
+      <el-button size="small" @click="load" :loading="loading">
+        {{ t("pipe.refresh") }}
+      </el-button>
+    </template>
 
-    <el-card class="card" shadow="never">
-      <el-table :data="rows" size="small" v-loading="loading"
+    <el-table :data="rows" size="small" v-loading="loading"
                 row-class-name="clickable" @row-click="open"
                 @selection-change="selected = $event">
         <el-table-column type="selection" width="42" />
@@ -37,7 +44,7 @@
                           ? t('pipe.enabled') : t('pipe.disabled')" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('pipe.actions')" width="170" fixed="right">
+        <el-table-column class-name="actions-cell" :label="t('pipe.actions')" width="170" fixed="right">
           <template #default="{ row }">
             <el-button link @click.stop="openRuns(row)">
               {{ t("pipe.runs") }}
@@ -49,15 +56,13 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-if="total > pageSize" class="pager"
-                     layout="total, prev, pager, next"
-                     :total="total" :page-size="pageSize"
-                     :current-page="page" @current-change="changePage" />
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
       <empty-state v-if="!loading && !rows.length"
                    :title="t('pipe.empty')" :description="t('pipe.intro')"
                    :action-text="canEdit ? t('pipe.newPipeline') : ''"
                    @action="create" />
-    </el-card>
 
     <el-drawer v-model="runsOpen" :title="t('pipe.runs')" size="660px">
       <p class="runs-sub">{{ currentName }}</p>
@@ -94,7 +99,7 @@
 
     <template-dialog v-model="templateOpen" mode="pipeline"
                      @created="onTemplateCreated" />
-  </div>
+  </list-page>
 </template>
 
 <script setup>
@@ -105,7 +110,8 @@ import { api, canWrite, errMsg } from "../api";
 import { fmtDate, t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
-import PageHeader from "../components/PageHeader.vue";
+import ListPage from "../components/ui/ListPage.vue";
+import TablePager from "../components/ui/TablePager.vue";
 import StatusDot from "../components/StatusDot.vue";
 import TemplateDialog from "../components/TemplateDialog.vue";
 
@@ -152,6 +158,12 @@ function search() {
 
 function changePage(next) {
   page.value = next;
+  load();
+}
+
+function changePageSize(next) {
+  pageSize.value = next;
+  page.value = 1;
   load();
 }
 
@@ -234,12 +246,12 @@ onMounted(() => { if (route.query.new && canEdit) create(); });
   align-items: center;
   gap: 8px;
 }
-.card { border-radius: 12px; border: 1px solid #e5e7eb; }
+.card { border-radius: var(--radius-lg); border: 1px solid var(--odf-rule-soft); }
 :deep(.clickable) { cursor: pointer; }
-.runs-sub { margin: 0 0 12px; color: #64748b; font-size: 12px; }
+.runs-sub { margin: 0 0 12px; color: var(--odf-muted); font-size: var(--text-xs); }
 .run-block {
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
+  border: 1px solid var(--odf-rule-soft);
+  border-radius: var(--radius-md);
   padding: 12px;
   margin-bottom: 12px;
 }
@@ -250,11 +262,11 @@ onMounted(() => { if (route.query.new && canEdit) create(); });
   margin-bottom: 8px;
 }
 .run-error {
-  color: #b91c1c;
-  font-size: 12px;
+  color: var(--odf-red);
+  font-size: var(--text-xs);
   margin-bottom: 8px;
   word-break: break-all;
 }
-.muted { color: #64748b; font-size: 12px; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .pager { margin-top: 12px; justify-content: flex-end; }
 </style>

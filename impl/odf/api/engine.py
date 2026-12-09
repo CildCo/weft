@@ -22,6 +22,8 @@ _log = logging.getLogger("odf.engine")
 _NAME = r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
 _READ_ONLY = re.compile(r"(?is)^\s*(select|with|show|describe|explain|use)\b")
 MAX_STATEMENT = 100_000
+MAX_CODE = 100_000
+_CODE_LANGUAGES = ("sql", "python", "jar")
 
 
 class JobIn(BaseModel):
@@ -63,6 +65,18 @@ def _check_spark(spec: dict) -> None:
     image = spec.get("image") or spark_default_image(settings)
     if allowed and not any(image.startswith(prefix) for prefix in allowed):
         raise HTTPException(400, "image is not allowed")
+    language = (spec.get("language") or "").strip().lower()
+    code = spec.get("code") or ""
+    if language and language not in _CODE_LANGUAGES:
+        raise HTTPException(400, "language must be sql, python or jar")
+    if len(code) > MAX_CODE:
+        raise HTTPException(400, "code is too large")
+    if language in ("sql", "python"):
+        if not code.strip():
+            raise HTTPException(400, "code is required for this language")
+        return
+    if code.strip() and not language:
+        raise HTTPException(400, "language is required when code is given")
     if not (spec.get("main_application_file") or "").startswith(
             ("local://", "s3://", "s3a://")):
         raise HTTPException(
@@ -112,9 +126,15 @@ def create_job(body: JobIn, session: Session = Depends(get_session),
 def list_engine_jobs(status: str | None = Query(default=None),
                      engine: str | None = Query(default=None),
                      limit: int = Query(default=100, ge=1, le=500),
+                     page: int = Query(default=1, ge=1),
+                     page_size: int = Query(default=20, ge=1, le=200),
                      session: Session = Depends(get_session),
                      claims: dict = Depends(require_user)):
-    rows = list_jobs(session, claims["project_id"], status, engine, limit)
+    rows = list_jobs(session, claims["project_id"], status, engine, limit,
+                     page, page_size)
+    if isinstance(rows, dict):
+        rows["items"] = [job_out(job, session) for job in rows["items"]]
+        return rows
     return [job_out(job, session) for job in rows]
 
 

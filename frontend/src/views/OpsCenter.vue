@@ -1,12 +1,16 @@
 <template>
-  <div class="ops-page">
-    <div class="toolbar">
+  <page-shell archetype="overview" name="ops">
+    <filter-bar>
       <el-tag size="small" effect="plain">{{ projectLabel }}</el-tag>
-      <div class="spacer" />
       <span class="updated">{{ t("ops.updatedAt") }} {{ updated || "-" }}</span>
-      <el-switch v-model="auto" :active-text="t('ops.autoRefresh')" size="small" />
-      <el-button size="small" :loading="loading" @click="load">{{ t("ops.refresh") }}</el-button>
-    </div>
+      <template #actions>
+        <el-switch v-model="auto" :active-text="t('ops.autoRefresh')"
+                   :aria-label="t('ops.autoRefresh')" size="small" />
+        <el-button size="small" :loading="loading" @click="load">
+          {{ t("ops.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
     <div class="cards">
       <div v-for="c in cards" :key="c.label" class="card"
@@ -21,8 +25,19 @@
     </div>
 
     <el-card shadow="never" class="panel">
-      <el-tabs v-model="tab">
-        <el-tab-pane :label="t('ops.tabOverview')" name="overview">
+      <div class="ops-body">
+        <nav class="ops-nav" :aria-label="t('ops.navLabel')">
+          <div v-for="group in navGroups" :key="group.label"
+               class="ops-nav-group">
+            <div class="ops-nav-title">{{ group.label }}</div>
+            <a v-for="item in group.items" :key="item.key" href="#"
+               class="ops-nav-item" :class="{ active: tab === item.key }"
+               :aria-current="tab === item.key ? 'page' : undefined"
+               @click.prevent="tab = item.key">{{ item.label }}</a>
+          </div>
+        </nav>
+        <el-tabs v-model="tab" class="ops-tabs">
+          <el-tab-pane :label="t('ops.tabOverview')" name="overview">
           <div class="section-title">{{ t("ops.recentFailures") }}</div>
           <el-table :data="summary.recent_failures || []" size="small"
                     :empty-text="t('ops.emptyFailures')"
@@ -36,7 +51,7 @@
             <el-table-column prop="finished_at" :label="t('ops.finishedAt')" width="180">
               <template #default="{ row }">{{ fmt(row.finished_at) }}</template>
             </el-table-column>
-            <el-table-column :label="t('ops.actions')" width="130">
+            <el-table-column class-name="actions-cell" :label="t('ops.actions')" width="130">
               <template #default="{ row }">
                 <el-button v-if="canOperate" link type="primary"
                            @click.stop="retry(row)">
@@ -128,6 +143,10 @@
                          :label="s" />
             </el-select>
             <el-button size="small" @click="loadJobs">{{ t("ops.query") }}</el-button>
+            <el-radio-group v-model="jobView" size="small">
+              <el-radio-button value="list">{{ t("ops.list") }}</el-radio-button>
+              <el-radio-button value="gantt">{{ t("ops.gantt") }}</el-radio-button>
+            </el-radio-group>
           </div>
           <template v-if="dependencyBlocked.length">
             <div class="section-title">{{ t("ops.dependencySkips") }}</div>
@@ -143,7 +162,9 @@
               </el-table-column>
             </el-table>
           </template>
-          <el-table :data="jobs" size="small" :empty-text="t('ops.emptyJobs')"
+          <run-gantt v-if="jobView === 'gantt'" :jobs="jobs"
+                     @select="openJob" />
+          <el-table v-else :data="jobs" size="small" :empty-text="t('ops.emptyJobs')"
                     @row-click="openJob">
             <el-table-column prop="id" :label="t('ops.job')" width="80" />
             <el-table-column prop="target_name" :label="t('ops.target')" min-width="160" />
@@ -165,7 +186,7 @@
             <el-table-column prop="run_at" :label="t('ops.scheduledAt')" width="180">
               <template #default="{ row }">{{ fmt(row.run_at) }}</template>
             </el-table-column>
-            <el-table-column :label="t('ops.actions')" width="190">
+            <el-table-column class-name="actions-cell" :label="t('ops.actions')" width="190">
               <template #default="{ row }">
                 <el-button v-if="canOperate && row.status === 'failed'"
                            link type="primary" @click.stop="retry(row)">
@@ -182,6 +203,10 @@
               </template>
             </el-table-column>
           </el-table>
+          <table-pager :page="jobsPage" :page-size="jobsSize"
+                       :total="jobsTotal"
+                       @update:page="changeJobsPage"
+                       @update:page-size="changeJobsSize" />
         </el-tab-pane>
 
         <el-tab-pane :label="t('ops.tabMatrix')" name="matrix">
@@ -260,7 +285,7 @@
             <el-table-column prop="created_at" :label="t('ops.createdAt')" width="180">
               <template #default="{ row }">{{ fmt(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column :label="t('ops.actions')" width="130">
+            <el-table-column class-name="actions-cell" :label="t('ops.actions')" width="130">
               <template #default="{ row }">
                 <el-button v-if="canOperate && row.status === 'open'" link
                            @click="ack(row)">{{ t("ops.ack") }}</el-button>
@@ -269,6 +294,10 @@
               </template>
             </el-table-column>
           </el-table>
+          <table-pager :page="alertsPage" :page-size="alertsSize"
+                       :total="alertsTotal"
+                       @update:page="changeAlertsPage"
+                       @update:page-size="changeAlertsSize" />
         </el-tab-pane>
 
         <el-tab-pane :label="t('ops.tabApi')" name="api">
@@ -470,7 +499,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('ops.actions')" width="90">
+            <el-table-column class-name="actions-cell" :label="t('ops.actions')" width="90">
               <template #default="{ row }">
                 <el-button link @click.stop="openTarget(row)">
                   {{ t("ops.view") }}
@@ -532,7 +561,7 @@
                 <span v-else class="muted">-</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('ops.actions')" width="110">
+            <el-table-column class-name="actions-cell" :label="t('ops.actions')" width="110">
               <template #default="{ row }">
                 <el-button v-if="canOperate" link type="primary"
                            :loading="row.saving" @click.stop="savePolicy(row)">
@@ -576,6 +605,10 @@
               <template #default="{ row }">{{ fmt(row.finished_at) }}</template>
             </el-table-column>
           </el-table>
+          <table-pager :page="deadPage" :page-size="deadSize"
+                       :total="deadTotal"
+                       @update:page="changeDeadPage"
+                       @update:page-size="changeDeadSize" />
         </el-tab-pane>
 
         <el-tab-pane :label="t('ops.tabTimeline')" name="timeline">
@@ -626,8 +659,13 @@
               <template #default="{ row }">{{ fmt(row.at) }}</template>
             </el-table-column>
           </el-table>
+          <table-pager :page="auditPage" :page-size="auditSize"
+                       :total="auditTotal"
+                       @update:page="changeAuditPage"
+                       @update:page-size="changeAuditSize" />
         </el-tab-pane>
       </el-tabs>
+      </div>
     </el-card>
 
     <el-drawer v-model="detailOpen" :title="`Job #${detail.id || ''}`"
@@ -683,6 +721,9 @@
                            show-overflow-tooltip />
         </el-table>
 
+        <h4>{{ t("ops.executionLog") }}</h4>
+        <job-log :job="detail" :nodes="detail.nodes || []" />
+
         <h4>{{ t("ops.compareTitle") }}</h4>
         <p v-if="!compare.previous" class="muted">{{ t("ops.noPrevious") }}</p>
         <template v-else>
@@ -719,10 +760,11 @@
         </template>
       </div>
     </el-drawer>
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
@@ -730,6 +772,10 @@ import { api, errMsg, getRole } from "../api";
 import { fmtDate, t } from "../i18n";
 import JsonView from "../components/JsonView.vue";
 import Sparkline from "../components/Sparkline.vue";
+import RunGantt from "../components/RunGantt.vue";
+import JobLog from "../components/JobLog.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import TablePager from "../components/ui/TablePager.vue";
 
 const router = useRouter();
 
@@ -738,6 +784,40 @@ const isAdmin = role === "admin";
 const canOperate = ["editor", "approver", "admin"].includes(role);
 const projectLabel = computed(() => t("ops.projectLabel"));
 const tab = ref("overview");
+
+const navGroups = computed(() => [
+  {
+    label: t("ops.groupCore"),
+    items: [
+      { key: "overview", label: t("ops.tabOverview") },
+      { key: "health", label: t("ops.tabHealth") },
+      { key: "jobs", label: t("ops.tabJobs") },
+    ],
+  },
+  {
+    label: t("ops.groupAnalysis"),
+    items: [
+      { key: "matrix", label: t("ops.tabMatrix") },
+      { key: "alerts", label: t("ops.tabAlerts") },
+      { key: "api", label: t("ops.tabApi") },
+      { key: "perf", label: t("ops.tabPerf") },
+      { key: "cost", label: t("ops.tabCost") },
+    ],
+  },
+  {
+    label: t("ops.groupTools"),
+    items: [
+      { key: "calendar", label: t("ops.tabCalendar") },
+      { key: "schedules", label: t("ops.tabSchedules") },
+      { key: "policies", label: t("ops.tabPolicies") },
+      { key: "dead", label: t("ops.tabDead") },
+      { key: "timeline", label: t("ops.tabTimeline") },
+      ...(isAdmin
+        ? [{ key: "audit", label: t("ops.tabAudit") }]
+        : []),
+    ],
+  },
+]);
 const summary = ref({});
 const trendJobs = ref([]);
 
@@ -754,11 +834,20 @@ function hourly(status) {
   return buckets.some((n) => n > 0) ? buckets : [];
 }
 const jobs = ref([]);
+const jobsPage = ref(1);
+const jobsSize = ref(20);
+const jobsTotal = ref(0);
 const alerts = ref([]);
+const alertsPage = ref(1);
+const alertsSize = ref(20);
+const alertsTotal = ref(0);
 const timeline = ref([]);
 const apiStats = ref([]);
 const perf = ref({});
 const deadJobs = ref([]);
+const deadPage = ref(1);
+const deadSize = ref(20);
+const deadTotal = ref(0);
 const deadSelected = ref([]);
 const deadType = ref("");
 const deadTypes = ["pipeline", "model", "pipeline_backfill",
@@ -768,8 +857,12 @@ const matrixDays = ref(7);
 const matrixLoading = ref(false);
 const perfDays = ref(7);
 const audit = ref([]);
+const auditPage = ref(1);
+const auditSize = ref(20);
+const auditTotal = ref(0);
 const dependencyBlocked = ref([]);
 const jobStatus = ref("");
+const jobView = ref("list");
 const alertStatus = ref("");
 const alertSeverity = ref("");
 const auditActor = ref("");
@@ -871,22 +964,62 @@ function severityTone(s) {
 async function loadSummary() {
   summary.value = await api.get("/ops/summary");
   try {
-    trendJobs.value = await api.get("/ops/jobs?limit=200");
+    const trend = await api.get("/ops/jobs?page=1&page_size=200");
+    trendJobs.value = trend.items || [];
   } catch {
     trendJobs.value = [];
   }
 }
-async function loadJobs() {
-  const q = jobStatus.value
-    ? `?status=${encodeURIComponent(jobStatus.value)}` : "";
-  jobs.value = await api.get("/ops/jobs" + q);
+function loadJobs() {
+  jobsPage.value = 1;
+  return fetchJobs();
 }
-async function loadAlerts() {
-  const p = new URLSearchParams();
+
+async function fetchJobs() {
+  const params = new URLSearchParams({
+    page: String(jobsPage.value), page_size: String(jobsSize.value),
+  });
+  if (jobStatus.value) params.set("status", jobStatus.value);
+  const out = await api.get(`/ops/jobs?${params.toString()}`);
+  jobs.value = out.items || [];
+  jobsTotal.value = out.total || 0;
+}
+
+function changeJobsPage(next) {
+  jobsPage.value = next;
+  fetchJobs();
+}
+
+function changeJobsSize(next) {
+  jobsSize.value = next;
+  jobsPage.value = 1;
+  fetchJobs();
+}
+function loadAlerts() {
+  alertsPage.value = 1;
+  return fetchAlerts();
+}
+
+async function fetchAlerts() {
+  const p = new URLSearchParams({
+    page: String(alertsPage.value), page_size: String(alertsSize.value),
+  });
   if (alertStatus.value) p.set("status", alertStatus.value);
   if (alertSeverity.value) p.set("severity", alertSeverity.value);
-  const q = p.toString() ? "?" + p.toString() : "";
-  alerts.value = await api.get("/ops/alerts" + q);
+  const out = await api.get(`/ops/alerts?${p.toString()}`);
+  alerts.value = out.items || [];
+  alertsTotal.value = out.total || 0;
+}
+
+function changeAlertsPage(next) {
+  alertsPage.value = next;
+  fetchAlerts();
+}
+
+function changeAlertsSize(next) {
+  alertsSize.value = next;
+  alertsPage.value = 1;
+  fetchAlerts();
 }
 async function loadTimeline() {
   timeline.value = await api.get("/ops/timeline");
@@ -905,15 +1038,35 @@ async function loadMatrix() {
   }
 }
 
-async function loadDead() {
+function loadDead() {
+  deadPage.value = 1;
+  return fetchDead();
+}
+
+async function fetchDead() {
   try {
-    const query = deadType.value
-      ? `?asset_type=${encodeURIComponent(deadType.value)}` : "";
-    deadJobs.value = await api.get("/ops/dead-letters" + query);
+    const params = new URLSearchParams({
+      page: String(deadPage.value), page_size: String(deadSize.value),
+    });
+    if (deadType.value) params.set("asset_type", deadType.value);
+    const out = await api.get(`/ops/dead-letters?${params.toString()}`);
+    deadJobs.value = out.items || [];
+    deadTotal.value = out.total || 0;
     deadSelected.value = [];
   } catch (e) {
     ElMessage.error(errMsg(e));
   }
+}
+
+function changeDeadPage(next) {
+  deadPage.value = next;
+  fetchDead();
+}
+
+function changeDeadSize(next) {
+  deadSize.value = next;
+  deadPage.value = 1;
+  fetchDead();
 }
 
 async function replayDead() {
@@ -951,22 +1104,41 @@ async function loadDependencyStatus() {
   }
 }
 
-async function loadAudit() {
+function loadAudit() {
+  auditPage.value = 1;
+  return fetchAudit();
+}
+
+async function fetchAudit() {
   if (!isAdmin) return;
-  const p = new URLSearchParams();
+  const p = new URLSearchParams({
+    page: String(auditPage.value), page_size: String(auditSize.value),
+  });
   if (auditActor.value) p.set("actor", auditActor.value);
   if (auditAction.value) p.set("action", auditAction.value);
   if (auditQ.value) p.set("q", auditQ.value);
-  const q = p.toString() ? "?" + p.toString() : "";
-  audit.value = await api.get("/ops/audit" + q);
+  const out = await api.get(`/ops/audit?${p.toString()}`);
+  audit.value = out.items || [];
+  auditTotal.value = out.total || 0;
+}
+
+function changeAuditPage(next) {
+  auditPage.value = next;
+  fetchAudit();
+}
+
+function changeAuditSize(next) {
+  auditSize.value = next;
+  auditPage.value = 1;
+  fetchAudit();
 }
 
 async function load() {
   loading.value = true;
   try {
     await Promise.all([
-      loadSummary(), loadJobs(), loadAlerts(),
-      loadTimeline(), loadApiStats(), loadAudit(),
+      loadSummary(), fetchJobs(), fetchAlerts(),
+      loadTimeline(), loadApiStats(), fetchAudit(),
       loadDependencyStatus(),
     ]);
     updated.value = new Date().toLocaleTimeString("zh-CN");
@@ -1146,51 +1318,76 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.ops-page { background: #f8fafc; border: 1px solid #e5e7eb;
-            border-radius: 0; padding: 14px; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.spacer { flex: 1; }
-.updated { font-size: 11px; color: #6b7280; }
-.cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
-         margin-bottom: 12px; }
-.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 0;
-        padding: 12px 14px; border-left: 3px solid #cbd5e1; }
-.card.red { border-left-color: #ef4444; }
-.card.amber { border-left-color: #f59e0b; }
-.card.blue { border-left-color: #3b82f6; }
-.card-value { font-size: 24px; font-weight: 700; color: #0f172a;
+.updated { font-size: var(--text-xs); color: var(--odf-muted); }
+.cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-2);
+         margin-bottom: var(--space-3); }
+.card { background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
+        border-radius: var(--radius-md);
+        padding: var(--space-3) var(--space-4); }
+.card.red { border-left: 3px solid var(--odf-red); }
+.card.amber { border-left: 3px solid var(--odf-amber); }
+.ops-tabs { display: flex; }
+.ops-group {
+  display: block;
+  margin: 10px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--odf-rule-soft);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--odf-muted);
+}
+.ops-group.first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.ops-tabs :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
+}
+.ops-tabs :deep(.el-tabs__header.is-left) {
+  width: 180px;
+  flex: none;
+  margin-right: 0;
+}
+.ops-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--space-4);
+}
+.card.blue { border-left: 3px solid var(--odf-accent); }
+.card-value { font-size: var(--text-xl); font-weight: 700; color: var(--odf-ink);
               line-height: 1.2; }
-.card-label { font-size: 11px; color: #64748b; margin-top: 2px; }
+.card-label { font-size: var(--text-xs); color: var(--odf-muted); margin-top: 2px; }
 .perf-cards { display: grid; grid-template-columns: repeat(5, 1fr);
               gap: 10px; margin: 4px 0 12px; }
-.perf-card { background: #fff; border: 1px solid #e5e7eb;
-             border-radius: 6px; padding: 10px 12px;
+.perf-card { background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
+             border-radius: var(--radius-sm); padding: 10px 12px;
              display: flex; flex-direction: column; gap: 2px; }
-.perf-card b { font-size: 22px; color: #0f172a; }
-.perf-card b.danger { color: #dc2626; }
-.perf-card span { font-size: 11px; color: #64748b; }
+.perf-card b { font-size: var(--text-xl); color: var(--odf-ink); }
+.perf-card b.danger { color: var(--odf-red); }
+.perf-card span { font-size: var(--text-xs); color: var(--odf-muted); }
 .matrix-cell {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 26px; height: 22px; border-radius: 4px; font-size: 11px;
-  font-weight: 600; color: #fff; background: #94a3b8;
+  min-width: 26px; height: 22px; border-radius: var(--radius-sm); font-size: var(--text-xs);
+  font-weight: 600; color: var(--odf-surface); background: var(--odf-muted);
 }
-.matrix-cell.success { background: #16a34a; }
-.matrix-cell.failed { background: #dc2626; }
-.matrix-cell.running { background: #d97706; }
-.matrix-cell.queued { background: #2563eb; }
-.matrix-cell.skipped { background: #94a3b8; }
-.matrix-cell.cancelled { background: #64748b; }
-.matrix-empty { color: #cbd5e1; }
-.muted { font-size: 11px; color: #94a3b8; }
+.matrix-cell.success { background: var(--odf-green); }
+.matrix-cell.failed { background: var(--odf-red); }
+.matrix-cell.running { background: var(--odf-amber); }
+.matrix-cell.queued { background: var(--odf-accent); }
+.matrix-cell.skipped { background: var(--odf-muted); }
+.matrix-cell.cancelled { background: var(--odf-muted); }
+.matrix-empty { color: var(--odf-rule); }
+.muted { font-size: var(--text-xs); color: var(--odf-muted); }
 .panel :deep(.el-card__body) { padding: 8px 14px 14px; }
 .filters { display: flex; gap: 8px; align-items: center; margin-bottom: 10px;
            flex-wrap: wrap; }
-.section-title { font-size: 13px; font-weight: 600; color: #334155;
+.section-title { font-size: var(--text-sm); font-weight: 600; color: var(--odf-ink);
                  margin: 6px 0 8px; }
-.kind { display: inline-block; font-size: 11px; color: #64748b;
-        background: #f1f5f9; border-radius: 0; padding: 1px 6px;
+.kind { display: inline-block; font-size: var(--text-xs); color: var(--odf-muted);
+        background: var(--odf-canvas-rule); border-radius: 0; padding: 1px 6px;
         margin-right: 6px; }
-.target { margin-left: 8px; font-size: 11px; color: #6b7280; }
+.target { margin-left: 8px; font-size: var(--text-xs); color: var(--odf-muted); }
 @media (max-width: 1100px) {
   .cards { grid-template-columns: repeat(3, 1fr); }
 }
@@ -1198,20 +1395,83 @@ onBeforeUnmount(() => {
 .health-score :deep(.el-progress) { width: 54px; }
 .cost-cards { display: grid; grid-template-columns: repeat(3, 1fr);
               gap: 10px; margin-bottom: 12px; }
-.cost-card { background: #f8fafc; border: 1px solid #e5e7eb;
-             border-radius: 9px; padding: 12px; display: flex;
+.cost-card { background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+             border-radius: var(--radius-md); padding: 12px; display: flex;
              flex-direction: column; gap: 3px; }
-.cost-card b { font-size: 22px; color: #0f172a; }
-.cost-card span { font-size: 11px; color: #64748b; }
+.cost-card b { font-size: var(--text-xl); color: var(--odf-ink); }
+.cost-card span { font-size: var(--text-xs); color: var(--odf-muted); }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr);
                  gap: 5px; }
-.calendar-cell { min-height: 62px; border: 1px solid #e5e7eb;
-                 border-radius: 7px; padding: 6px; display: flex;
-                 flex-direction: column; gap: 3px; font-size: 12px;
-                 background: #fff; }
+.calendar-cell { min-height: 62px; border: 1px solid var(--odf-rule-soft);
+                 border-radius: var(--radius-md); padding: 6px; display: flex;
+                 flex-direction: column; gap: 3px; font-size: var(--text-xs);
+                 background: var(--odf-surface); }
 .calendar-cell.empty { background: transparent; border-color: transparent; }
-.calendar-cell.failed { border-color: #fecaca; background: #fef2f2; }
-.calendar-cell.success { border-color: #bbf7d0; background: #f0fdf4; }
-.calendar-cell.running { border-color: #bfdbfe; background: #eff6ff; }
-.calendar-cell.queued { border-color: #fde68a; background: #fffbeb; }
+.calendar-cell.failed { border-color: var(--odf-danger-soft); background: var(--odf-accent-soft); }
+.calendar-cell.success { border-color: var(--odf-success-soft); background: var(--odf-accent-soft); }
+.calendar-cell.running { border-color: #bfdbfe; background: var(--odf-accent-soft); }
+.calendar-cell.queued { border-color: var(--odf-warning-soft); background: var(--odf-warning-soft); }
+.unit { margin-left: 4px; color: var(--odf-muted);
+        font-size: var(--text-xs); }
+.drawer-actions { display: flex; gap: 10px; margin-top: 16px; }
+.compare-head { display: flex; justify-content: space-between; gap: 8px;
+                color: var(--odf-muted); font-size: var(--text-xs); }
+.delta-up { color: var(--odf-red); }
+.delta-down { color: var(--odf-green); }
+
+.ops-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.ops-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  background: var(--odf-surface);
+  border: 1px solid var(--odf-rule-soft);
+  border-radius: var(--radius-md);
+  position: sticky;
+  top: 0;
+}
+.ops-nav-title {
+  margin: 0 0 var(--space-2);
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ops-nav-item {
+  display: block;
+  padding: 7px 10px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--odf-ink);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.ops-nav-item:hover { background: var(--odf-canvas); }
+.ops-nav-item.active {
+  border-left-color: var(--odf-accent);
+  background: var(--odf-accent-soft);
+  color: var(--odf-accent);
+  font-weight: 600;
+}
+.ops-tabs :deep(.el-tabs__header) { display: none; }
+.panel { overflow: visible !important; }
+@media (max-width: 900px) {
+  .ops-body { grid-template-columns: 1fr; }
+  .ops-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    position: static;
+    gap: var(--space-3);
+  }
+  .ops-nav-group { display: flex; align-items: center; gap: 4px; }
+  .ops-nav-title { display: none; }
+  .ops-nav-item { white-space: nowrap; }
+}
 </style>

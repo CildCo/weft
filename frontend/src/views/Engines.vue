@@ -1,9 +1,22 @@
 <template>
-  <div class="page">
+  <list-page bare name="engines">
     <page-header icon="engine" :title="t('menu.engines')"
-                 :intro="t('eng.intro')" />
-    <div class="toolbar">
-      <el-select v-model="status" clearable :placeholder="t('eng.allStatus')" style="width: 150px"
+                 :intro="t('eng.intro')">
+      <template #actions>
+        <el-button size="small" @click="showProfile">
+          {{ t("eng.engineConfig") }}
+        </el-button>
+        <el-button v-if="canEdit" size="small" @click="openSql">
+          {{ t("eng.runSql") }}
+        </el-button>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   @click="openSubmit">{{ t("eng.submitJob") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
+      <el-select v-model="status" clearable
+                 :aria-label="t('eng.allStatus')"
+                 :placeholder="t('eng.allStatus')" style="width: 150px"
                  @change="load">
         <el-option value="pending" :label="t('eng.pending')" />
         <el-option value="running" :label="t('eng.running')" />
@@ -11,19 +24,21 @@
         <el-option value="failed" :label="t('eng.failed')" />
         <el-option value="cancelled" :label="t('eng.cancelled')" />
       </el-select>
-      <el-select v-model="engine" clearable :placeholder="t('eng.allEngines')" style="width: 140px"
+      <el-select v-model="engine" clearable
+                 :aria-label="t('eng.allEngines')"
+                 :placeholder="t('eng.allEngines')" style="width: 140px"
                  @change="load">
         <el-option value="spark" label="Spark" />
         <el-option value="flink" label="Flink" />
       </el-select>
-      <div class="spacer" />
-      <el-button v-if="canEdit" type="primary" @click="openSubmit">{{ t("eng.submitJob") }}</el-button>
-      <el-button v-if="canEdit" @click="openSql">{{ t("eng.runSql") }}</el-button>
-      <el-button @click="showProfile">{{ t("eng.engineConfig") }}</el-button>
-      <el-button :loading="loading" @click="load">{{ t("eng.refresh") }}</el-button>
-    </div>
+      <template #actions>
+        <el-button size="small" :loading="loading" @click="load">
+          {{ t("eng.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card class="card" shadow="never">
+    <section-card flush>
       <el-table :data="rows" size="small" v-loading="loading"
                 @row-click="showDetail" row-class-name="clickable">
         <el-table-column prop="id" label="ID" width="70" />
@@ -46,23 +61,28 @@
         <el-table-column :label="t('eng.createdAt')" width="200">
           <template #default="{ row }">{{ fmtDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('eng.actions')" width="150" fixed="right">
+        <el-table-column class-name="actions-cell" :label="t('eng.actions')" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="canEdit" link :disabled="!active(row)" @click.stop="cancel(row)">
-              {{ t("eng.cancel") }}
+            <el-button link @click.stop="showDetail(row)">
+              {{ t("eng.details") }}
             </el-button>
-            <el-button v-if="canEdit && row.engine === 'flink' && active(row)" link
-                       @click.stop="savepoint(row)">{{ t("eng.savepoint") }}</el-button>
-            <el-button link @click.stop="showDetail(row)">{{ t("eng.details") }}</el-button>
+            <span @click.stop>
+              <action-menu :items="rowActions(row)"
+                           @command="onRowCommand(row, $event)" />
+            </span>
           </template>
         </el-table-column>
       </el-table>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
       <empty-state v-if="!loading && !rows.length" :title="t('eng.empty')"
                    :description="t('eng.intro')" />
-    </el-card>
+    </section-card>
 
-    <el-dialog v-model="submitOpen" :title="t('eng.submitDialogTitle')" width="620px">
-      <el-form label-width="120px">
+    <el-dialog v-model="submitOpen" :title="t('eng.submitDialogTitle')"
+               width="780px" top="4vh" class="job-dialog">
+      <el-form label-width="96px">
         <el-form-item :label="t('eng.engine')">
           <el-radio-group v-model="form.engine">
             <el-radio value="spark">Spark</el-radio>
@@ -72,24 +92,9 @@
         <el-form-item :label="t('eng.jobName')">
           <el-input v-model="form.name" :placeholder="t('eng.namePlaceholder')" />
         </el-form-item>
-        <template v-if="form.engine === 'spark'">
-          <el-form-item :label="t('eng.image')">
-            <el-input v-model="form.image" />
-          </el-form-item>
-          <el-form-item :label="t('eng.mainApp')">
-            <el-input v-model="form.main_application_file"
-                      placeholder="local:///opt/spark/work-dir/job.py" />
-          </el-form-item>
-          <el-form-item :label="t('eng.args')">
-            <el-input v-model="form.args" :placeholder="t('eng.argsPlaceholder')" />
-          </el-form-item>
-          <el-form-item label="Executor">
-            <el-input-number v-model="form.executor_instances" :min="1" :max="100" />
-            <span class="hint">{{ t("eng.instances") }}</span>
-            <el-input v-model="form.executor_memory" style="width: 110px" />
-            <span class="hint">{{ t("eng.memory") }}</span>
-          </el-form-item>
-        </template>
+        <spark-config-fields v-if="form.engine === 'spark'" :key="formKey"
+                             :model-value="form.spec"
+                             :default-image="defaultImage" />
         <template v-else>
           <el-form-item label="SQL">
             <el-input v-model="form.statement" type="textarea" :rows="8" />
@@ -128,8 +133,11 @@
         <el-descriptions-item :label="t('eng.lakehouse')">
           {{ profile.lakehouse_enabled ? t("eng.enabled") : t("eng.disabled") }}
         </el-descriptions-item>
+        <el-descriptions-item :label="t('eng.catalog')">
+          {{ profile.lakehouse_catalog || "-" }}
+        </el-descriptions-item>
         <el-descriptions-item :label="t('eng.defaultImage')">
-          {{ profile.spark && profile.spark.image }}
+          {{ (profile.spark && profile.spark.image) || "-" }}
         </el-descriptions-item>
         <el-descriptions-item :label="t('eng.sqlGateway')">
           {{ profile.flink && profile.flink.sql_gateway ? t("eng.configured") : t("eng.notConfigured") }}
@@ -139,7 +147,21 @@
         </el-descriptions-item>
       </el-descriptions>
       <h4>{{ t("eng.defaultSparkConf") }}</h4>
-      <json-view :value="(profile.spark && profile.spark.spark_conf) || {}" />
+      <el-descriptions v-if="confEntries.length" :column="1" border
+                       size="small">
+        <el-descriptions-item v-for="[key, value] in confEntries" :key="key"
+                              :label="key">
+          <span class="mono">{{ value }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+      <empty-state v-else :title="t('eng.noDefaultConf')"
+                   :description="t('eng.noDefaultConfHint')" />
+      <div class="hint block">{{ t("eng.confMasked") }}</div>
+      <el-collapse class="raw">
+        <el-collapse-item :title="t('eng.rawConf')" name="raw">
+          <json-view :value="(profile.spark && profile.spark.spark_conf) || {}" />
+        </el-collapse-item>
+      </el-collapse>
     </el-drawer>
 
     <el-drawer v-model="drawer" :title="current.name || t('eng.jobDetail')"
@@ -162,7 +184,7 @@
                     :closable="false" style="margin-top: 12px" />
         </el-tab-pane>
         <el-tab-pane :label="t('eng.spec')" name="spec">
-          <json-view :value="current.spec || {}" />
+          <job-spec-view :job="current" />
         </el-tab-pane>
         <el-tab-pane v-if="hasResult" :label="t('eng.result')" name="result">
           <result-table v-if="resultRows" :rows="resultRows" :height="300"
@@ -174,10 +196,11 @@
         </el-tab-pane>
       </el-tabs>
     </el-drawer>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
@@ -185,17 +208,56 @@ import { fmtDate, t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 import JsonView from "../components/JsonView.vue";
 import LogViewer from "../components/LogViewer.vue";
 import ResultTable from "../components/ResultTable.vue";
 import StatusDot from "../components/StatusDot.vue";
 import SqlEditor from "../studio/api/SqlEditor.vue";
+import SparkConfigFields from "../components/engine/SparkConfigFields.vue";
+import JobSpecView from "../components/engine/JobSpecView.vue";
 
-const rows = ref([]);
 const canEdit = canWrite();
-const loading = ref(false);
 const status = ref("");
 const engine = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ status: status.value, engine: engine.value }),
+  fetcher: ({ page, page_size, status: state, engine: kind }) => {
+    const params = new URLSearchParams({
+      page: String(page), page_size: String(page_size),
+    });
+    if (state) params.set("status", state);
+    if (kind) params.set("engine", kind);
+    return api.get(`/engine/jobs?${params.toString()}`);
+  },
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize,
+} = list;
+
+function rowActions(row) {
+  const items = [];
+  if (canEdit && active(row)) {
+    items.push({ key: "cancel", label: t("eng.cancel") });
+  }
+  if (canEdit && row.engine === "flink" && active(row)) {
+    items.push({ key: "savepoint", label: t("eng.savepoint") });
+  }
+  return items;
+}
+
+function onRowCommand(row, command) {
+  if (command === "cancel") cancel(row);
+  else if (command === "savepoint") savepoint(row);
+}
 const drawer = ref(false);
 const current = ref({});
 const submitOpen = ref(false);
@@ -204,19 +266,46 @@ const sqlOpen = ref(false);
 const profileOpen = ref(false);
 const profile = ref({});
 
+const formKey = ref(0);
+
+function blankSpec() {
+  return {
+    language: "sql",
+    code: "",
+    image: "",
+    driver_cores: 1,
+    driver_memory: "1g",
+    executor_cores: 1,
+    executor_instances: 1,
+    executor_memory: "1g",
+    spark_version: "3.5.1",
+    service_account: "spark-operator-spark",
+    args: [],
+    spark_conf: {},
+  };
+}
+
+function newName() {
+  return "spark-" + Date.now().toString(36);
+}
+
 const blankForm = () => ({
   engine: "spark",
-  name: "",
-  image: "apache/spark:3.5.1",
-  main_application_file: "local:///opt/spark/work-dir/job.py",
-  args: "",
-  executor_instances: 1,
-  executor_memory: "1g",
+  name: newName(),
+  spec: blankSpec(),
   statement: "",
   attached: true,
 });
 const form = ref(blankForm());
 const sql = ref({ statement: "", result: null, running: false });
+
+const defaultImage = computed(() => {
+  const spark = profile.value.spark || {};
+  return spark.image || "apache/spark:3.5.1";
+});
+
+const confEntries = computed(() => Object.entries(
+  (profile.value.spark && profile.value.spark.spark_conf) || {}));
 
 const detailTab = ref("overview");
 
@@ -255,18 +344,8 @@ function statusLabel(s) {
   }[s] || s;
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    const q = [];
-    if (status.value) q.push("status=" + encodeURIComponent(status.value));
-    if (engine.value) q.push("engine=" + encodeURIComponent(engine.value));
-    rows.value = await api.get("/engine/jobs" + (q.length ? "?" + q.join("&") : ""));
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+function load() {
+  return loadPage(true);
 }
 
 function showDetail(row) {
@@ -276,16 +355,21 @@ function showDetail(row) {
 
 function openSubmit() {
   form.value = blankForm();
+  formKey.value += 1;
   submitOpen.value = true;
 }
 
-async function showProfile() {
+async function loadProfile(silent = false) {
   try {
     profile.value = await api.get("/engine/profiles");
-    profileOpen.value = true;
   } catch (e) {
-    ElMessage.error(errMsg(e));
+    if (!silent) ElMessage.error(errMsg(e));
   }
+}
+
+async function showProfile() {
+  await loadProfile();
+  profileOpen.value = true;
 }
 
 function openSql() {
@@ -294,23 +378,39 @@ function openSql() {
 }
 
 async function submit() {
+  const f = form.value;
+  if (!f.name.trim()) {
+    ElMessage.warning(t("eng.nameRequired"));
+    return;
+  }
+  let spec;
+  if (f.engine === "spark") {
+    const spark = { ...f.spec };
+    if (spark.language === "jar") {
+      if (!(spark.main_application_file || "").trim()) {
+        ElMessage.warning(t("eng.packageRequired"));
+        return;
+      }
+      spark.code = "";
+    } else {
+      if (!(spark.code || "").trim()) {
+        ElMessage.warning(t("eng.codeRequired"));
+        return;
+      }
+      spark.main_application_file = "";
+    }
+    spec = spark;
+  } else {
+    if (!(f.statement || "").trim()) {
+      ElMessage.warning(t("eng.statementRequired"));
+      return;
+    }
+    spec = { statement: f.statement, attached: f.attached };
+  }
   submitting.value = true;
   try {
-    const f = form.value;
-    let spec;
-    if (f.engine === "spark") {
-      spec = {
-        image: f.image,
-        main_application_file: f.main_application_file,
-        args: f.args ? f.args.split(/\s+/).filter(Boolean) : [],
-        executor_instances: f.executor_instances,
-        executor_memory: f.executor_memory,
-      };
-    } else {
-      spec = { statement: f.statement, attached: f.attached };
-    }
     const job = await api.post("/engine/jobs", {
-      engine: f.engine, name: f.name, spec,
+      engine: f.engine, name: f.name.trim(), spec,
     });
     ElMessage.success(t("eng.submitted").replace("{name}", job.name));
     submitOpen.value = false;
@@ -377,20 +477,33 @@ async function cancel(row) {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  loadProfile(true);
+});
 </script>
 
 <style scoped>
-.sql-block { display: block; border: 1px solid #e2e8f0; min-height: 200px; }
+.sql-block { display: block; border: 1px solid var(--odf-rule-soft); min-height: 200px; }
 .sql-result { margin-top: 12px; }
 .entity-cell {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.hint {
-  margin: 0 8px 0 6px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
+.mono { font-family: ui-monospace, monospace; }
+.hint { color: var(--odf-muted); font-size: var(--text-xs); }
+.block { display: block; margin-top: 6px; }
+.raw { margin-top: 12px; }
+.raw :deep(.el-collapse-item__header) {
+  color: var(--odf-muted);
+  font-size: var(--text-sm);
 }
+</style>
+
+<style>
+.job-dialog { max-height: 92vh; display: flex; flex-direction: column; }
+.job-dialog .el-dialog__body { overflow: auto; flex: 1; }
+.job-dialog .el-dialog__header,
+.job-dialog .el-dialog__footer { flex: none; }
 </style>

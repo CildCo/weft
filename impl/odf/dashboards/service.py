@@ -2,7 +2,7 @@ import hashlib
 import json
 import time
 
-from odf.apistudio.catalog import table_columns
+from odf.apistudio.catalog import visual_columns
 from odf.apistudio.compiler import OPS, compile_visual, quote_ident, render_sql
 from odf.apistudio.params import ParamError, coerce_params
 from odf.apistudio.sqlguard import ensure_read_only
@@ -36,10 +36,51 @@ def _resolve_filters(filters, values):
     return out
 
 
+def _parallel_safe(session):
+    try:
+        url = session.get_bind().url
+    except Exception:
+        return False
+    if url.get_backend_name() != "sqlite":
+        return True
+    database = url.database or ""
+    return database not in ("", ":memory:")
+
+
+def _query_task(session, task, limit, values, role):
+    wid, widget, filters = task
+    try:
+        if widget.get("type") == "table" and widget.get("dataset_id"):
+            result = preview_dataset(
+                session, widget["dataset_id"],
+                limit=widget.get("limit") or limit,
+                published_only=True, params=values,
+                extra_filters=filters, role=role)
+        else:
+            result = query_metric(
+                session, widget["metric_id"],
+                limit=widget.get("limit") or limit,
+                published_only=True, extra_filters=filters, role=role)
+        return {**result, "error": None}
+    except Exception as error:
+        return {"columns": [], "rows": [], "row_count": 0, "ms": 0,
+                "error": str(error)}
+
+
+def _run_widget(task, limit, values, role, session=None):
+    if session is not None:
+        return _query_task(session, task, limit, values, role)
+    from odf.db import SessionLocal
+
+    with SessionLocal() as worker:
+        return _query_task(worker, task, limit, values, role)
+
+
 def _execute_widgets(session, content, limit, project_id=0, values=None,
                      role=None):
     values = values or {}
     out = {}
+    tasks = []
     for w in content.get("widgets") or []:
         wid = w.get("id")
         errs = validate_widget(session, content, w, project_id)
@@ -47,26 +88,33 @@ def _execute_widgets(session, content, limit, project_id=0, values=None,
             out[wid] = {"columns": [], "rows": [], "row_count": 0, "ms": 0,
                         "error": "; ".join(e["message"] for e in errs)}
             continue
-        filters = _resolve_filters(w.get("filters"), values)
-        try:
-            if w.get("type") == "text":
-                out[wid] = {"columns": [], "rows": [], "row_count": 0,
-                            "ms": 0, "text": w.get("text"), "error": None}
-            elif w.get("type") == "table" and w.get("dataset_id"):
-                r = preview_dataset(session, w["dataset_id"],
-                                    limit=w.get("limit") or limit,
-                                    published_only=True, params=values,
-                                    extra_filters=filters, role=role)
-                out[wid] = {**r, "error": None}
-            else:
-                r = query_metric(session, w["metric_id"],
-                                 limit=w.get("limit") or limit,
-                                 published_only=True,
-                                 extra_filters=filters, role=role)
-                out[wid] = {**r, "error": None}
-        except Exception as e:
+        if w.get("type") == "text":
             out[wid] = {"columns": [], "rows": [], "row_count": 0,
-                        "ms": 0, "error": str(e)}
+                        "ms": 0, "text": w.get("text"), "error": None}
+            continue
+        filters = _resolve_filters(w.get("filters"), values)
+        tasks.append((wid, w, filters))
+
+    workers = int(get_settings().dashboard_parallel_workers or 0)
+    workers = max(0, min(workers, 16))
+    if workers > 1 and len(tasks) > 1 and _parallel_safe(session):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(workers, len(tasks))) as pool:
+            futures = {
+                pool.submit(_run_widget, task, limit, values, role): task[0]
+                for task in tasks
+            }
+            for future, wid in futures.items():
+                try:
+                    out[wid] = future.result()
+                except Exception as error:
+                    out[wid] = {"columns": [], "rows": [], "row_count": 0,
+                                "ms": 0, "error": str(error)}
+    else:
+        for task in tasks:
+            out[task[0]] = _run_widget(task, limit, values, role,
+                                       session=session)
     return out
 
 
@@ -104,13 +152,18 @@ def dashboard_data(session, asset_id, params=None, content=None, limit=100,
         hit = cache.get(key, "dashboard")
         if hit is not None:
             hit["cached"] = True
+            hit["cache_ttl_s"] = ttl
             return hit
     widgets = _execute_widgets(session, content, limit, a.project_id,
                                values, role)
-    result = {"params": values, "widgets": widgets, "cached": False}
+    from datetime import datetime, timezone
+    result = {"params": values, "widgets": widgets, "cached": False,
+              "generated_at": datetime.now(timezone.utc).isoformat(),
+              "cache_ttl_s": ttl}
     if key is not None and not any(
             w.get("error") for w in widgets.values()):
-        cache.put(key, result, ttl, int(s.dashboard_cache_size or 128))
+        cache.put(key, result, ttl, int(s.dashboard_cache_size or 128),
+                  kind="dashboard")
     return result
 
 
@@ -124,8 +177,9 @@ def _dataset_base(session, ds_content, project_id):
         sql, binds = render_sql(ds_content.get("sql") or "", [], {})
         ensure_read_only(sql)
     else:
-        columns = table_columns(session, datasource, query["table"])
-        sql, binds = compile_visual(query, columns, {}, limit_override=0)
+        columns, joined = visual_columns(session, datasource, query)
+        sql, binds = compile_visual(query, columns, {}, limit_override=0,
+                                    join_columns=joined)
     return sql.strip().rstrip(";"), binds, datasource
 
 

@@ -10,6 +10,7 @@ from odf.services.auth import (claims_role, require_approver, require_editor,
 from odf.services.grants import (READ_TYPES, decide_request, list_grants,
                                  list_requests, request_access, revoke_grant,
                                  shared_asset, shared_assets)
+from odf.services.pagination import envelope, limits
 
 router = APIRouter()
 
@@ -42,34 +43,50 @@ def _value(e):
     return HTTPException(404 if "not found" in msg else 400, msg)
 
 
-def _catalog(session, project_id, types):
-    rows = (session.query(Asset)
-            .filter(Asset.type.in_(types), Asset.enabled.is_(True),
-                    Asset.published_version_id.isnot(None))
-            .order_by(Asset.id).all())
+def _catalog(session, project_id, types, page=None, page_size=20, q=None):
+    query = (session.query(Asset)
+             .filter(Asset.type.in_(types), Asset.enabled.is_(True),
+                     Asset.published_version_id.isnot(None)))
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter((Asset.name.ilike(like))
+                             | (Asset.key.ilike(like)))
+    ordered = query.order_by(Asset.id)
+    if page is None:
+        rows = ordered.all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
     projects = {p.id: p for p in session.query(Project).all()}
-    return [{"id": a.id, "key": a.key, "name": a.name,
-             "asset_type": a.type,
-             "description": a.description,
-             "owner_project_id": a.project_id,
-             "owner_project": projects[a.project_id].name
-             if a.project_id in projects else "",
-             "owned": a.project_id == project_id}
-            for a in rows]
+    out = [{"id": a.id, "key": a.key, "name": a.name,
+            "asset_type": a.type,
+            "description": a.description,
+            "owner_project_id": a.project_id,
+            "owner_project": projects[a.project_id].name
+            if a.project_id in projects else "",
+            "owned": a.project_id == project_id}
+           for a in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 @router.get("/asset-catalog")
-def asset_catalog(s: Session = Depends(get_session),
+def asset_catalog(page: int = 1, page_size: int = 20, q: str | None = None,
+                  s: Session = Depends(get_session),
                   claims: dict = Depends(require_user)):
     _identity(s, claims)
-    return _catalog(s, claims["project_id"], READ_TYPES)
+    return _catalog(s, claims["project_id"], READ_TYPES, page, page_size, q)
 
 
 @router.get("/api-catalog")
-def api_catalog(s: Session = Depends(get_session),
+def api_catalog(page: int = 1, page_size: int = 20, q: str | None = None,
+                s: Session = Depends(get_session),
                 claims: dict = Depends(require_user)):
     _identity(s, claims)
-    return _catalog(s, claims["project_id"], ("api",))
+    return _catalog(s, claims["project_id"], ("api",), page, page_size, q)
 
 
 @router.post("/asset-requests")
@@ -97,12 +114,14 @@ def create_request_by_key(body: KeyRequestIn,
 
 
 @router.get("/asset-requests")
-def requests(direction: str = "outgoing",
+def requests(direction: str = "outgoing", page: int = 1,
+             page_size: int = 20, q: str | None = None,
              s: Session = Depends(get_session),
              claims: dict = Depends(require_user)):
     _identity(s, claims)
     try:
-        return list_requests(s, claims["project_id"], direction)
+        return list_requests(s, claims["project_id"], direction,
+                             page, page_size, q)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -131,10 +150,12 @@ def reject(request_id: int, s: Session = Depends(get_session),
 
 @router.get("/asset-grants")
 def grants(asset_id: int | None = None, asset_type: str | None = None,
+           page: int = 1, page_size: int = 20, q: str | None = None,
            s: Session = Depends(get_session),
            claims: dict = Depends(require_user)):
     _identity(s, claims)
-    return list_grants(s, claims["project_id"], asset_id, asset_type)
+    return list_grants(s, claims["project_id"], asset_id, asset_type,
+                       page, page_size, q)
 
 
 @router.delete("/asset-grants/{grant_id}")
@@ -148,10 +169,11 @@ def revoke(grant_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/shared-assets")
-def shared(s: Session = Depends(get_session),
+def shared(page: int = 1, page_size: int = 20, q: str | None = None,
+           s: Session = Depends(get_session),
            claims: dict = Depends(require_user)):
     _identity(s, claims)
-    return shared_assets(s, claims["project_id"])
+    return shared_assets(s, claims["project_id"], page, page_size, q)
 
 
 @router.get("/shared-assets/{asset_id}")

@@ -1,26 +1,29 @@
 <template>
-  <div class="page">
+  <list-page bare name="models">
     <el-tabs v-model="tab" @tab-change="go">
       <el-tab-pane :label="t('model.datasets')" name="datasets" />
       <el-tab-pane :label="t('model.metrics')" name="metrics" />
       <el-tab-pane :label="t('model.transforms')" name="models" />
     </el-tabs>
-    <div class="toolbar">
+    <filter-bar>
       <el-input v-model="q" clearable style="width: 280px"
                 @keyup.enter="search" @clear="search"
                 :placeholder="t(tab === 'metrics'
                   ? 'model.searchMetrics'
                   : (tab === 'models' ? 'model.searchTransforms' : 'model.search'))" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("model.refresh") }}</el-button>
-      <el-button v-if="canEdit && tab === 'models'"
-                 @click="templateOpen = true">{{ t("tpl.button") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="create">
-        {{ t(tab === "datasets" ? "model.newDataset"
-             : (tab === "models" ? "model.newTransform" : "model.newMetric")) }}
-      </el-button>
-    </div>
-    <el-card shadow="never">
+      <template #actions>
+        <el-button v-if="canEdit && tab === 'models'" size="small"
+                   @click="templateOpen = true">{{ t("tpl.button") }}</el-button>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("model.refresh") }}
+        </el-button>
+        <el-button v-if="canEdit" size="small" type="primary" @click="create">
+          {{ t(tab === "datasets" ? "model.newDataset"
+               : (tab === "models" ? "model.newTransform" : "model.newMetric")) }}
+        </el-button>
+      </template>
+    </filter-bar>
+    <section-card flush>
       <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="name" :label="t('model.name')" min-width="160" />
         <el-table-column prop="key" :label="t('model.key')" min-width="240">
@@ -65,7 +68,7 @@
           <el-table-column prop="owner" :label="t('model.owner')"
                            width="120" />
         </template>
-        <el-table-column :label="t('model.actions')" width="170">
+        <el-table-column class-name="actions-cell" :label="t('model.actions')" width="170">
           <template #default="{ row }">
             <el-button link @click="$router.push(`/${tab}/${row.id}`)">
               {{ t("model.edit") }}
@@ -76,12 +79,14 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-if="total > pageSize" class="pager"
-                     layout="total, prev, pager, next"
-                     :total="total" :page-size="pageSize"
-                     :current-page="page" @current-change="changePage" />
-      <el-empty v-if="!loading && !rows.length" :description="t('model.empty')" />
-    </el-card>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
+      <empty-state v-if="!loading && !rows.length"
+                   :title="emptyTitle" :description="emptyHint"
+                   :action-text="canEdit ? emptyAction : ''"
+                   @action="create" />
+    </section-card>
 
     <el-drawer v-model="usageOpen" :title="t('model.metricDetail')"
                size="560px">
@@ -165,18 +170,23 @@
 
     <template-dialog v-model="templateOpen" mode="model"
                      @created="onTemplateCreated" />
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import ListPage from "../components/ui/ListPage.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
 import DiffView from "../components/DiffView.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
 import GraphCanvas from "../components/GraphCanvas.vue";
 import TemplateDialog from "../components/TemplateDialog.vue";
+import EmptyState from "../components/EmptyState.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -188,6 +198,16 @@ function onTemplateCreated(result) {
 const tab = ref(route.path.startsWith("/metrics")
   ? "metrics" : route.path.startsWith("/models") ? "models" : "datasets");
 const canEdit = canWrite();
+const emptyTitle = computed(() => t(tab.value === "metrics"
+  ? "model.emptyMetric"
+  : tab.value === "models" ? "model.emptyTransform" : "model.emptyDataset"));
+const emptyHint = computed(() => t(tab.value === "metrics"
+  ? "model.emptyMetricHint"
+  : tab.value === "models" ? "model.emptyTransformHint"
+    : "model.emptyDatasetHint"));
+const emptyAction = computed(() => t(tab.value === "metrics"
+  ? "model.newMetric"
+  : tab.value === "models" ? "model.newTransform" : "model.newDataset"));
 const rows = ref([]);
 const total = ref(0);
 const page = ref(1);
@@ -309,6 +329,12 @@ function changePage(next) {
   load();
 }
 
+function changePageSize(next) {
+  pageSize.value = next;
+  page.value = 1;
+  load();
+}
+
 function go() {
   page.value = 1;
   q.value = "";
@@ -337,16 +363,15 @@ onMounted(load);
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; margin: 12px 0; align-items: center; }
 .spacer { flex: 1; }
 .pager { margin-top: 12px; justify-content: flex-end; }
-.mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .lineage { display: flex; flex-direction: column; gap: 8px; }
-.edge { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.node-tag { background: #eff6ff; color: #1d4ed8; padding: 3px 8px;
-            border-radius: 6px; }
-.node-tag.dst { background: #ecfdf5; color: #047857; }
-.muted { color: #64748b; font-size: 12px; }
+.edge { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
+.node-tag { background: var(--odf-accent-soft); color: var(--odf-accent); padding: 3px 8px;
+            border-radius: var(--radius-sm); }
+.node-tag.dst { background: var(--odf-success-soft); color: var(--odf-green); }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .column-lineage { margin-top: 8px; }
 .metric-actions { margin-top: 12px; }
 </style>

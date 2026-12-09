@@ -55,7 +55,7 @@ function numberValue(name) {
 <style scoped>
 .param-bar { display: flex; gap: 10px; align-items: flex-end;
              flex-wrap: wrap; margin-bottom: 12px; padding: 8px 10px;
-             background: #fff; border: 1px solid #e5e7eb; }
+             background: var(--odf-surface); border: 1px solid var(--odf-rule-soft); }
 .param { display: flex; flex-direction: column; gap: 3px;
-         font-size: 12px; color: #475569; }
+         font-size: var(--text-xs); color: var(--odf-ink); }
 </style>

@@ -1,23 +1,31 @@
 <template>
-  <div class="page">
+  <list-page bare name="files">
     <page-header icon="file" :title="t('menu.files')"
-                 :intro="t('files.intro')" />
-    <div class="toolbar">
-      <el-tag size="small" type="info">{{ t("files.storage") }}</el-tag>
-      <div class="spacer" />
-      <el-button size="small" @click="load" :loading="loading">{{ t("files.refresh") }}</el-button>
-      <el-button v-if="canEdit" size="small" type="danger"
-                 :disabled="!selected.length" @click="removeSelected">
-        {{ t("files.deleteSelected").replace("{n}", selected.length) }}
-      </el-button>
-      <el-upload :show-file-list="false" :http-request="upload">
-        <el-button type="primary" size="small" :loading="uploading">
+                 :intro="t('files.intro')">
+      <template #actions>
+        <el-button v-if="canEdit" type="primary" size="small"
+                   :loading="uploading" @click="fileInput.click()">
           {{ t("files.upload") }}
         </el-button>
-      </el-upload>
-    </div>
+        <input ref="fileInput" type="file" hidden @change="onFile" />
+      </template>
+    </page-header>
+    <filter-bar>
+      <el-tag size="small" type="info">{{ t("files.storage") }}</el-tag>
+      <el-input v-model="q" :placeholder="t('files.search')" clearable
+                style="width: 220px" />
+      <template #actions>
+        <el-button v-if="canEdit" size="small" type="danger"
+                   :disabled="!selected.length" @click="removeSelected">
+          {{ t("files.deleteSelected").replace("{n}", selected.length) }}
+        </el-button>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("files.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card shadow="never">
+    <section-card flush>
       <el-table :data="rows" size="small" :empty-text="t('files.empty')"
                 @selection-change="selected = $event">
         <el-table-column v-if="canEdit" type="selection" width="42" />
@@ -37,7 +45,7 @@
         <el-table-column :label="t('files.time')" width="170">
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('files.actions')" width="130">
+        <el-table-column class-name="actions-cell" :label="t('files.actions')" width="130">
           <template #default="{ row }">
             <el-button link @click="download(row)">{{ t("files.download") }}</el-button>
             <el-button v-if="canEdit" link type="danger"
@@ -45,23 +53,44 @@
           </template>
         </el-table-column>
       </el-table>
-    </el-card>
-  </div>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
+    </section-card>
+  </list-page>
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
+import ListPage from "../components/ui/ListPage.vue";
+import { onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg, getRole, getToken } from "../api";
 import { locale, t } from "../i18n";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
 const canEdit = ["editor", "approver", "admin"].includes(getRole());
-const rows = ref([]);
 const selected = ref([]);
-const loading = ref(false);
+const q = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim() }),
+  fetcher: ({ page, page_size, q: needle }) =>
+    api.get(`/files?page=${page}&page_size=${page_size}` +
+            (needle ? `&q=${encodeURIComponent(needle)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load, setPage, setPageSize, schedule,
+} = list;
 const uploading = ref(false);
+const fileInput = ref(null);
 
 function fmt(v) {
   if (!v) return "-";
@@ -74,19 +103,25 @@ function sizeText(n) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    rows.value = await api.get("/files");
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+watch(q, () => schedule(true));
+
+function changePage(next) {
+  selected.value = [];
+  setPage(next);
 }
 
-async function upload({ file }) {
-  uploading.value = true;
+function changePageSize(next) {
+  selected.value = [];
+  setPageSize(next);
+}
+
+async function onFile(event) {
+  const file = event.target.files?.[0];
+  if (file) await upload({ file });
+  event.target.value = "";
+}
+
+async function upload({ file }) {  uploading.value = true;
   try {
     const fd = new FormData();
     fd.append("file", file);
@@ -177,8 +212,18 @@ onMounted(load);
   align-items: center;
   gap: 8px;
 }
-.toolbar { display: flex; gap: 10px; align-items: center;
-           margin-bottom: 12px; }
-.title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.title { font-size: var(--text-md); font-weight: 700; color: var(--odf-ink); }
 .spacer { flex: 1; }
+.upload-button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--odf-accent);
+  color: #fff;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.upload-button:hover { background: var(--odf-accent-deep, var(--odf-accent)); }
 </style>

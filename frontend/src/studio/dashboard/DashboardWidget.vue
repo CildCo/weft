@@ -1,5 +1,6 @@
 <template>
-  <div class="widget" :class="{ selected }" @click="$emit('select', widget)">
+  <div class="widget" :class="{ selected }"
+       @click="$emit('select', $event)">
     <div class="head"
          @pointerdown="readonly ? null : $emit('drag-start', $event)">
       <span>{{ widget.title || widget.type }}</span>
@@ -176,20 +177,20 @@ const chartOption = computed(() => {
 </script>
 
 <style scoped>
-.widget { position: absolute; background: #fff; border: 1px solid #e5e7eb;
+.widget { position: absolute; background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
           border-radius: 0; overflow: hidden; display: flex;
           flex-direction: column; }
-.widget.selected { border-color: #3b82f6; outline: 2px solid var(--odf-accent); outline-offset: -2px; }
+.widget.selected { border-color: var(--odf-accent); outline: 2px solid var(--odf-accent); outline-offset: -2px; }
 .head { display: flex; justify-content: space-between; padding: 8px 10px;
-        font-size: 13px; font-weight: 600; cursor: move; background: #f8fafc;
-        border-bottom: 1px solid #e5e7eb; touch-action: none; }
-.type { color: #6b7280; font-weight: 400; font-size: 11px; }
+        font-size: var(--text-sm); font-weight: 600; cursor: move; background: var(--odf-canvas);
+        border-bottom: 1px solid var(--odf-rule-soft); touch-action: none; }
+.type { color: var(--odf-muted); font-weight: 400; font-size: var(--text-xs); }
 .body { flex: 1; min-height: 0; overflow: hidden; padding: 6px; }
-.value { font-size: 32px; font-weight: 700; padding: 12px; color: #0f172a; }
-.delta { font-size: 13px; font-weight: 600; margin-left: 8px; color: #15803d; }
-.delta.down { color: #b91c1c; }
-.text { padding: 10px; font-size: 13px; color: #334155; white-space: pre-wrap; }
+.value { font-size: 32px; font-weight: 700; padding: 12px; color: var(--odf-ink); }
+.delta { font-size: var(--text-sm); font-weight: 600; margin-left: 8px; color: var(--odf-green); }
+.delta.down { color: var(--odf-red); }
+.text { padding: 10px; font-size: var(--text-sm); color: var(--odf-ink); white-space: pre-wrap; }
 .resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px;
           cursor: nwse-resize; touch-action: none;
-          background: linear-gradient(135deg, transparent 50%, #6b7280 50%); }
+          background: linear-gradient(135deg, transparent 50%, var(--odf-muted) 50%); }
 </style>

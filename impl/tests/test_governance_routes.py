@@ -84,7 +84,7 @@ def test_catalog_request_approve_and_grants():
     _user(1, "admin")
     aid, key = _api()
     c = TestClient(app)
-    cat = c.get("/api/v1/api-catalog", headers=_h(1, 2)).json()
+    cat = c.get("/api/v1/api-catalog", headers=_h(1, 2)).json()["items"]
     assert any(x["id"] == aid for x in cat)
     assert all("sql" not in x for x in cat)
     req = c.post("/api/v1/api-requests",

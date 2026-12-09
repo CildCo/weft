@@ -5,9 +5,9 @@ reviewed with the community each release.
 
 ## Near term
 
-- Shared query cache across API replicas (Redis or an equivalent backend).
-- Dashboard widget pre-aggregation and data freshness policies.
+- Dashboard widget pre-aggregation and materialised refresh policies.
 - PgBouncer and read-replica guidance for higher concurrency.
+- Keyset pagination for very large audit and event streams.
 - More live integration fixtures for ClickHouse, Oracle, SQL Server and DM.
 - A versioned documentation site generated from `docs/`.
 - Richer connector certification and capability reporting in the console.
@@ -27,6 +27,6 @@ reviewed with the community each release.
   external operators instead.
 - A storage engine or distributed compute engine. Lakehouse tables and Spark or
   Flink execution are managed through Trino, Spark and Flink rather than
-  reimplemented in the control plane.
+  implemented inside the control plane.
 - Silent, unreviewed publishing. Approval and audit are part of the product
   model.

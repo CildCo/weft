@@ -184,7 +184,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: -0.01em;
   margin-bottom: clamp(56px, 10vh, 108px);
@@ -196,8 +196,8 @@ onMounted(async () => {
   display: grid;
   place-items: center;
   background: var(--odf-ink);
-  color: #fff;
-  font-size: 11px;
+  color: var(--odf-surface);
+  font-size: var(--text-xs);
   font-weight: 650;
   border-bottom: 2px solid var(--odf-accent);
 }
@@ -213,9 +213,9 @@ h1 {
 
 .statement {
   margin: 30px 0 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1.75;
-  color: #4b5563;
+  color: var(--odf-muted);
   max-width: 36ch;
 }
 
@@ -231,8 +231,8 @@ h1 {
   gap: 14px;
   padding: 11px 0;
   border-bottom: 1px solid var(--odf-rule);
-  font-size: 12px;
-  color: #374151;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
 }
 
 .fact-key {
@@ -248,7 +248,7 @@ h1 {
   margin-top: 18px;
   color: var(--odf-muted);
   font-family: var(--odf-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -258,7 +258,7 @@ h1 {
   align-items: center;
   justify-content: center;
   padding: 40px clamp(26px, 5vw, 64px);
-  background: #fff;
+  background: var(--odf-surface);
 }
 
 .panel-inner {
@@ -274,7 +274,7 @@ h1 {
 
 .panel-head h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--text-xl);
   font-weight: 650;
   letter-spacing: -0.035em;
 }
@@ -282,7 +282,7 @@ h1 {
 .panel-head p {
   margin: 7px 0 0;
   color: var(--odf-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
@@ -308,11 +308,11 @@ h1 {
   margin-top: 24px;
   padding-top: 12px;
   color: var(--odf-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .panel-foot .mono {
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 @media (max-width: 900px) {
@@ -341,7 +341,7 @@ h1 {
 
   .statement {
     margin-top: 18px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .facts {

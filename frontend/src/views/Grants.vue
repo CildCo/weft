@@ -1,19 +1,23 @@
 <template>
-  <div class="page">
+  <list-page bare name="grants">
     <page-header icon="grant" :title="t('menu.grants')"
                  :intro="t('grants.intro')" />
-    <div class="toolbar">
+    <filter-bar>
       <el-tag size="small" type="info">{{ t("grants.crossProject") }}</el-tag>
-      <div class="spacer" />
-      <el-button size="small" @click="loadAll" :loading="loading">
-        {{ t("grants.refresh") }}
-      </el-button>
-    </div>
+      <el-input v-if="tab !== 'keys'" v-model="q"
+                :placeholder="t('grants.search')" clearable
+                style="width: 220px" />
+      <template #actions>
+        <el-button size="small" @click="loadAll" :loading="loading">
+          {{ t("grants.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card shadow="never">
+    <section-card flush>
       <el-tabs v-model="tab">
         <el-tab-pane :label="t('grants.tabCatalog')" name="catalog">
-          <el-table :data="catalog" size="small"
+          <el-table :data="items" size="small"
                     :empty-text="t('grants.emptyCatalog')">
             <el-table-column prop="name" :label="t('grants.colInterface')"
                              min-width="180" />
@@ -31,7 +35,7 @@
             </el-table-column>
             <el-table-column prop="owner_project"
                              :label="t('grants.colProject')" width="150" />
-            <el-table-column :label="t('grants.colAction')" width="120">
+            <el-table-column class-name="actions-cell" :label="t('grants.colAction')" width="120">
               <template #default="{ row }">
                 <el-button v-if="!row.owned" link type="primary"
                            @click="openRequest(row)">
@@ -44,7 +48,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('grants.tabShared')" name="shared">
-          <el-table :data="shared" size="small"
+          <el-table :data="items" size="small"
                     :empty-text="t('grants.emptyShared')">
             <el-table-column prop="name" :label="t('grants.colInterface')"
                              min-width="180" />
@@ -62,7 +66,7 @@
             </el-table-column>
             <el-table-column prop="owner_project"
                              :label="t('grants.colProject')" width="150" />
-            <el-table-column :label="t('grants.colAction')" width="190">
+            <el-table-column class-name="actions-cell" :label="t('grants.colAction')" width="190">
               <template #default="{ row }">
                 <el-button link @click="openShared(row)">
                   {{ t("grants.view") }}
@@ -77,7 +81,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('grants.tabOutgoing')" name="outgoing">
-          <el-table :data="outgoing" size="small"
+          <el-table :data="items" size="small"
                     :empty-text="t('grants.emptyOutgoing')">
             <el-table-column prop="asset_name"
                              :label="t('grants.colInterface')" min-width="160" />
@@ -99,7 +103,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('grants.tabIncoming')" name="incoming">
-          <el-table :data="incoming" size="small"
+          <el-table :data="items" size="small"
                     :empty-text="t('grants.emptyIncoming')">
             <el-table-column prop="asset_name"
                              :label="t('grants.colInterface')" min-width="160" />
@@ -117,7 +121,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('grants.colAction')" width="130">
+            <el-table-column class-name="actions-cell" :label="t('grants.colAction')" width="130">
               <template #default="{ row }">
                 <template v-if="row.status === 'pending'">
                   <el-button link type="primary"
@@ -135,7 +139,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('grants.tabGrants')" name="grants">
-          <el-table :data="grants" size="small"
+          <el-table :data="items" size="small"
                     :empty-text="t('grants.emptyGrants')">
             <el-table-column prop="asset_name"
                              :label="t('grants.colInterface')" min-width="180" />
@@ -146,7 +150,7 @@
             <el-table-column :label="t('grants.colGrantedAt')" width="170">
               <template #default="{ row }">{{ fmt(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column :label="t('grants.colAction')" width="90">
+            <el-table-column class-name="actions-cell" :label="t('grants.colAction')" width="90">
               <template #default="{ row }">
                 <el-button link type="danger"
                            @click="revoke(row)">
@@ -185,7 +189,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="t('grants.colAction')" width="100">
+            <el-table-column class-name="actions-cell" :label="t('grants.colAction')" width="100">
               <template #default="{ row }">
                 <el-button v-if="row.enabled" link type="danger"
                            @click="revokeKey(row)">
@@ -196,7 +200,10 @@
           </el-table>
         </el-tab-pane>
       </el-tabs>
-    </el-card>
+      <table-pager v-if="tab !== 'keys'" :page="page" :page-size="pageSize"
+                   :total="total" @update:page="setPage"
+                   @update:page-size="setPageSize" />
+    </section-card>
 
     <el-dialog v-model="sharedOpen" :title="t('grants.sharedDetail')"
                width="560px">
@@ -274,15 +281,20 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import ListPage from "../components/ui/ListPage.vue";
+import { onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg, getProject } from "../api";
 import { fmtDate, t } from "../i18n";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
 function tr(key, vars = {}) {
   return Object.entries(vars).reduce(
@@ -290,17 +302,36 @@ function tr(key, vars = {}) {
 }
 
 const tab = ref("catalog");
-const catalog = ref([]);
-const outgoing = ref([]);
-const incoming = ref([]);
-const grants = ref([]);
-const shared = ref([]);
+const q = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ tab: tab.value, q: q.value.trim() }),
+  fetcher: ({ page, page_size, q: needle, tab: name }) => {
+    const suffix = `page=${page}&page_size=${page_size}` +
+      (needle ? `&q=${encodeURIComponent(needle)}` : "");
+    if (name === "shared") return api.get(`/shared-assets?${suffix}`);
+    if (name === "outgoing") {
+      return api.get(`/asset-requests?direction=outgoing&${suffix}`);
+    }
+    if (name === "incoming") {
+      return api.get(`/asset-requests?direction=incoming&${suffix}`);
+    }
+    if (name === "grants") return api.get(`/asset-grants?${suffix}`);
+    if (name === "keys") return Promise.resolve({ items: [], total: 0 });
+    return api.get(`/asset-catalog?${suffix}`);
+  },
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize, schedule,
+} = list;
 const sharedOpen = ref(false);
 const sharedLoading = ref(false);
 const sharedDetail = reactive({ columns: [], params: [] });
 const sharedPreviewOpen = ref(false);
 const sharedPreview = ref({ columns: [], rows: [] });
-const loading = ref(false);
 const saving = ref(false);
 const requestOpen = ref(false);
 const target = ref(null);
@@ -393,27 +424,21 @@ function statusTone(s) {
 }
 
 async function loadAll() {
-  loading.value = true;
-  try {
-    const [c, o, i, g, sh] = await Promise.all([
-      api.get("/asset-catalog"),
-      api.get("/asset-requests?direction=outgoing"),
-      api.get("/asset-requests?direction=incoming"),
-      api.get("/asset-grants"),
-      api.get("/shared-assets"),
-    ]);
-    catalog.value = c;
-    outgoing.value = o;
-    incoming.value = i;
-    grants.value = g;
-    shared.value = sh;
-    await loadKeys();
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+  await loadPage();
+  if (tab.value === "keys") await loadKeys();
 }
+
+watch(tab, () => {
+  if (tab.value === "keys") {
+    loadKeys();
+  } else {
+    items.value = [];
+    loadPage(true);
+  }
+});
+watch(q, () => {
+  if (tab.value !== "keys") schedule(true);
+});
 
 function openRequest(row) {
   target.value = row;
@@ -472,12 +497,9 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; align-items: center;
-           margin-bottom: 12px; }
-.title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.title { font-size: var(--text-md); font-weight: 700; color: var(--odf-ink); }
 .spacer { flex: 1; }
-.mono { font-family: ui-monospace, monospace; font-size: 11px; }
-.hint { color: #6b7280; font-size: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .keys-head {
   display: flex;
   justify-content: space-between;

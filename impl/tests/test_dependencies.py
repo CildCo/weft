@@ -130,7 +130,7 @@ def test_dependency_routes_validate_and_delete():
     created = client.post("/api/v1/dependencies", json=body, headers=headers)
     assert created.status_code == 201
     dep_id = created.json()["id"]
-    rows = client.get("/api/v1/dependencies", headers=headers).json()
+    rows = client.get("/api/v1/dependencies", headers=headers).json()["items"]
     assert any(r["id"] == dep_id and r["upstream_name"] == "api-up"
                for r in rows)
     cycle = client.post("/api/v1/dependencies", json={

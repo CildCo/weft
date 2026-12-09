@@ -42,9 +42,11 @@ def prune_audit(session, before: datetime, batch_size: int = 1000) -> int:
 
 
 def list_audit(session, limit: int = 100, actor: str | None = None,
-               action: str | None = None, q: str | None = None):
+               action: str | None = None, q: str | None = None,
+               page: int | None = None, page_size: int = 50):
     from sqlalchemy import or_
     from odf.models import User
+    from odf.services.pagination import envelope, limits
     query = session.query(AuditLog)
     if actor:
         values = [actor]
@@ -59,8 +61,15 @@ def list_audit(session, limit: int = 100, actor: str | None = None,
         query = query.filter(or_(AuditLog.action.ilike(like),
                                  AuditLog.target.ilike(like),
                                  AuditLog.actor.ilike(like)))
-    rows = (query.order_by(AuditLog.id.desc())
-            .limit(min(int(limit or 100), 500)).all())
+    ordered = query.order_by(AuditLog.id.desc())
+    if page is None:
+        rows = ordered.limit(min(int(limit or 100), 500)).all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = (ordered.offset((page - 1) * page_size)
+                .limit(page_size).all())
     ids = {int(r.actor) for r in rows if (r.actor or "").isdigit()}
     names = {}
     if ids:
@@ -68,10 +77,12 @@ def list_audit(session, limit: int = 100, actor: str | None = None,
                  session.query(User).filter(User.id.in_(ids)).all()}
     out = []
     for r in rows:
-        actor = r.actor
-        if (actor or "").isdigit():
-            actor = names.get(int(actor), actor)
-        out.append({"id": r.id, "actor": actor, "action": r.action,
+        owner = r.actor
+        if (owner or "").isdigit():
+            owner = names.get(int(owner), owner)
+        out.append({"id": r.id, "actor": owner, "action": r.action,
                     "target": r.target, "detail": r.detail_json,
                     "at": r.at.isoformat()})
-    return out
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)

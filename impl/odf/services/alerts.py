@@ -79,11 +79,16 @@ def _forward_webhook(session, alert):
         pass
 
 
-def list_alerts(session, project_id: int, status: str | None = None):
+def list_alerts(session, project_id: int, status: str | None = None,
+                severity: str | None = None, assignee: str | None = None):
     q = session.query(Alert).filter_by(project_id=project_id)
     if status:
         q = q.filter_by(status=status)
-    return q.order_by(Alert.id.desc()).limit(200).all()
+    if severity:
+        q = q.filter_by(severity=severity)
+    if assignee:
+        q = q.filter_by(assigned_to=assignee)
+    return q.order_by(Alert.id.desc()).all()
 
 
 def ack_alert(session, alert_id: int) -> Alert:

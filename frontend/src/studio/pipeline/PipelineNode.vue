@@ -36,34 +36,34 @@ const statusClass = computed(() => {
 <style scoped>
 .pipe-node {
   min-width: 150px;
-  background: #fff;
-  border: 1px solid #cbd5e1;
-  border-left: 3px solid #2563eb;
+  background: var(--odf-surface);
+  border: 1px solid var(--odf-rule);
+  border-left: 3px solid var(--odf-accent);
   border-radius: 6px;
   padding: 6px 10px;
-  font-size: 12px;
-  color: #0f172a;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
   box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
 }
-.pipe-node.source { border-left-color: #2563eb; }
+.pipe-node.source { border-left-color: var(--odf-accent); }
 .pipe-node.sink { border-left-color: #059669; }
 .pipe-node.spark, .pipe-node.flink_sql { border-left-color: #ea580c; }
-.pipe-node.status-success { border-color: #16a34a; }
-.pipe-node.status-failed { border-color: #dc2626; }
-.pipe-node.status-running { border-color: #d97706; }
+.pipe-node.status-success { border-color: var(--odf-green); }
+.pipe-node.status-failed { border-color: var(--odf-red); }
+.pipe-node.status-running { border-color: var(--odf-amber); }
 .node-head { display: flex; align-items: center; gap: 6px; }
 .node-head b { font-weight: 600; }
 .node-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: #94a3b8; display: inline-block;
+  background: var(--odf-muted); display: inline-block;
 }
-.status-success .node-dot { background: #16a34a; }
-.status-failed .node-dot { background: #dc2626; }
-.status-running .node-dot { background: #d97706; }
-.status-queued .node-dot { background: #2563eb; }
+.status-success .node-dot { background: var(--odf-green); }
+.status-failed .node-dot { background: var(--odf-red); }
+.status-running .node-dot { background: var(--odf-amber); }
+.status-queued .node-dot { background: var(--odf-accent); }
 .node-meta {
   display: flex; justify-content: space-between; gap: 8px;
-  margin-top: 3px; color: #64748b; font-size: 11px;
+  margin-top: 3px; color: var(--odf-muted); font-size: var(--text-xs);
 }
-.node-runtime { color: #475569; }
+.node-runtime { color: var(--odf-muted); }
 </style>

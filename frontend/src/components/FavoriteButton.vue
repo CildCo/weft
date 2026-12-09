@@ -69,6 +69,6 @@ onMounted(load);
 
 <style scoped>
 .fav-button { padding: 2px; }
-.fav-button .el-icon { font-size: 17px; color: #94a3b8; }
-.fav-button .el-icon.on { color: #f59e0b; }
+.fav-button .el-icon { font-size: var(--text-md); color: var(--odf-muted); }
+.fav-button .el-icon.on { color: var(--odf-amber); }
 </style>

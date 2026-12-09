@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -54,6 +55,14 @@ def test_schedule_crud_due_and_job(tmp_path, monkeypatch):
     assert job.status == "success"
     assert called["tables"] == ["orders"]
     assert s.get(LakehouseMaintenance, row["id"]).last_status == "ok"
+
+
+def test_schedule_rejects_another_project_schema():
+    s = _env()
+    with pytest.raises(ValueError):
+        schedule_service.upsert(
+            s, 1, 1, "odf_p2", "orders", "0 0 3 * * *", True, True, True,
+            "7d", "128MB", "admin")
 
 
 class _Client:

@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <admin-shell name="admin-audit">
     <page-header icon="audit" :title="t('menu.audit')"
                  :intro="t('audit.intro')" />
     <div class="toolbar">
@@ -27,18 +27,15 @@
     <el-card class="card" shadow="never">
       <div ref="tableWrap" class="audit-table">
         <el-skeleton v-if="loading && !rows.length" :rows="6" animated />
-        <el-table-v2 v-else-if="paged.length" :columns="v2Columns"
-                     :data="paged" :width="tableWidth" :height="520"
+        <el-table-v2 v-else-if="rows.length" :columns="v2Columns"
+                     :data="rows" :width="tableWidth" :height="520"
                      :row-height="42" :header-height="40" row-key="id" fixed
                      :row-event-handlers="rowHandlers" />
         <empty-state v-else :title="t('audit.empty')" />
       </div>
-      <div class="pager">
-        <el-pagination v-model:current-page="page" :page-size="pageSize"
-                       :page-sizes="[20, 50, 100]"
-                       :total="filtered.length"
-                       layout="total, sizes, prev, pager, next" small />
-      </div>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
     </el-card>
 
     <el-drawer v-model="drawer" :title="t('audit.drawerTitle')" size="520px">
@@ -52,10 +49,11 @@
       <h4>{{ t("audit.detail") }}</h4>
       <json-view :value="current.detail || {}" />
     </el-drawer>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
+import AdminShell from "../components/shell/AdminShell.vue";
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { api, errMsg, getToken } from "../api";
@@ -64,9 +62,9 @@ import { loadPrefs, savePrefs } from "../prefs";
 import EmptyState from "../components/EmptyState.vue";
 import JsonView from "../components/JsonView.vue";
 import PageHeader from "../components/PageHeader.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
-const rows = ref([]);
-const loading = ref(false);
 const prefs = loadPrefs("audit", { actor: "", action: "", q: "",
                                     pageSize: 20, columns: null });
 const columnOptions = computed(() => [
@@ -127,9 +125,30 @@ function toggleColumn(key) {
 const actor = ref(prefs.actor);
 const action = ref(prefs.action);
 const q = ref(prefs.q);
-const page = ref(1);
-const pageSize = ref(prefs.pageSize);
-watch([q, actor, action], () => { page.value = 1; });
+const audit = usePagedList({
+  pageSize: prefs.pageSize || 20,
+  immediate: false,
+  filters: () => ({
+    actor: actor.value.trim(),
+    action: action.value.trim(),
+    q: q.value.trim(),
+  }),
+  fetcher: ({ page, page_size, actor: byActor, action: byAction, q: needle }) => {
+    const params = new URLSearchParams({
+      page: String(page), page_size: String(page_size),
+    });
+    if (byActor) params.set("actor", byActor);
+    if (byAction) params.set("action", byAction);
+    if (needle) params.set("q", needle);
+    return api.get(`/audit?${params.toString()}`);
+  },
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load, setPage, setPageSize, schedule,
+} = audit;
+watch([q, actor, action], () => schedule(true));
 watch([q, actor, action, pageSize, visible], () => savePrefs("audit", {
   actor: actor.value, action: action.value, q: q.value,
   pageSize: pageSize.value, columns: visible.value.columns,
@@ -137,44 +156,12 @@ watch([q, actor, action, pageSize, visible], () => savePrefs("audit", {
 const drawer = ref(false);
 const current = ref({});
 
-const filtered = computed(() =>
-  rows.value.filter((r) => {
-    const hitA = !actor.value || (r.actor || "").includes(actor.value);
-    const hitB = !action.value || (r.action || "").includes(action.value);
-    return hitA && hitB;
-  })
-);
-const paged = computed(() =>
-  filtered.value.slice((page.value - 1) * pageSize.value,
-    page.value * pageSize.value)
-);
-
-function params() {
-  const p = new URLSearchParams();
-  p.set("limit", "500");
-  if (actor.value) p.set("actor", actor.value);
-  if (action.value) p.set("action", action.value);
-  if (q.value) p.set("q", q.value);
-  return p;
-}
-
-async function load() {
-  loading.value = true;
-  page.value = 1;
-  try {
-    rows.value = await api.get("/audit?" + params().toString());
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
-}
-
 async function exportCsv() {
   try {
-    const p = params();
-    p.delete("limit");
-    p.set("limit", "5000");
+    const p = new URLSearchParams({ limit: "5000" });
+    if (actor.value) p.set("actor", actor.value);
+    if (action.value) p.set("action", action.value);
+    if (q.value) p.set("q", q.value);
     const r = await fetch("/api/v1/audit/export?" + p.toString(), {
       headers: { Authorization: "Bearer " + getToken() },
     });
@@ -213,11 +200,11 @@ onBeforeUnmount(() => observer?.disconnect());
 .audit-table :deep(.el-table-v2__row) { cursor: pointer; }
 .audit-table :deep(.mono) {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .card {
   border-radius: 0;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--odf-rule-soft);
 }
 .pager {
   display: flex;
@@ -226,14 +213,14 @@ onBeforeUnmount(() => observer?.disconnect());
 }
 .mono {
   font-family: Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .detail {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: var(--odf-ink);
+  color: var(--odf-rule-soft);
   padding: 14px;
   border-radius: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   overflow: auto;
 }
 :deep(.clickable) {

@@ -1,19 +1,18 @@
 <template>
-  <div class="run-page">
-    <div class="head">
-      <el-button link @click="$router.push('/apps')":aria-label="t('common.back')">←</el-button>
-      <span class="app-name">{{ name }}</span>
+  <run-shell name="app-run" :title="name" back="/apps">
+    <template #status>
       <el-tag v-if="published" size="small" type="success">
         {{ t("aedit.published") }}
       </el-tag>
-      <div class="spacer" />
+    </template>
+    <template #actions>
       <el-button v-if="content" size="small" @click="refresh">
         {{ t("aedit.refreshData") }}
       </el-button>
       <el-button size="small" @click="$router.push(`/apps/${id}`)">
         {{ t("aedit.edit") }}
       </el-button>
-    </div>
+    </template>
     <div v-if="!published" class="empty">
       <el-empty :description="t('aedit.noPublished')">
         <el-button type="primary" @click="$router.push(`/apps/${id}`)">
@@ -40,7 +39,7 @@
                     @navigate="navigate" />
       </main>
     </template>
-  </div>
+  </run-shell>
 </template>
 
 <script setup>
@@ -49,6 +48,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { api, errMsg, getRole } from "../api";
 import { t } from "../i18n";
+import RunShell from "../components/shell/RunShell.vue";
 import AppRuntime from "../studio/app/AppRuntime.vue";
 import { rolesAllow } from "../studio/app/bindings";
 
@@ -158,12 +158,10 @@ onMounted(load);
 </script>
 
 <style scoped>
-.run-page { min-height: calc(100vh - 104px); background: #f8fafc;
-            border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;
-            display: flex; flex-direction: column; }
+
 .head { height: 52px; display: flex; align-items: center; gap: 10px;
-        padding: 0 14px; background: #fff; border-bottom: 1px solid #e5e7eb; }
-.app-name { font-size: 14px; font-weight: 600; color: #0f172a; }
+        padding: 0 14px; background: var(--odf-surface); border-bottom: 1px solid var(--odf-rule-soft); }
+.app-name { font-size: var(--text-sm); font-weight: 600; color: var(--odf-ink); }
 .spacer { flex: 1; }
 .tabs { padding: 10px 16px 0; }
 .canvas { flex: 1; overflow: auto; padding: 16px; max-width: 1200px;

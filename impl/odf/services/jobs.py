@@ -293,13 +293,16 @@ def process_job(session, job, worker_id):
         from odf.lineage import openlineage
         from odf.pipeline.runner import execute_pipeline
         openlineage.emit(session, "START", job)
+        drained = False
         try:
-            batches = MAX_DRAIN_BATCHES if _pipeline_drainable(
-                session, job.asset_id) else 1
+            drainable = _pipeline_drainable(session, job.asset_id)
+            batches = MAX_DRAIN_BATCHES if drainable else 1
+            drained = not drainable
             for _ in range(batches):
                 result = execute_pipeline(session, job.asset_id, job.id,
                                           worker_id)
                 if not isinstance(result, dict) or not result:
+                    drained = True
                     break
                 session.refresh(job)
                 if job.cancel_requested:
@@ -307,10 +310,24 @@ def process_job(session, job, worker_id):
                     return
                 if (result.get("exhausted")
                         or result.get("source_rows", 0) == 0):
+                    drained = True
                     break
         except Exception as error:
             openlineage.emit(session, "FAIL", job, error)
             raise
+        if not drained:
+            payload = dict(job.payload_json or {})
+            payload["continuations"] = int(
+                payload.get("continuations") or 0) + 1
+            job.payload_json = payload
+            job.status = "queued"
+            job.attempts = 0
+            job.locked_by = None
+            job.locked_at = None
+            job.heartbeat_at = None
+            job.run_at = _now()
+            session.commit()
+            return
         complete(session, job.id, True)
         openlineage.emit(session, "COMPLETE", job)
         return
@@ -577,17 +594,28 @@ def scheduler_loop(poll_s: int = 5) -> None:
         time.sleep(poll_s)
 
 
+STANDBY_RETRY_S = 5
+
+
 def scheduler_main() -> None:
     from odf.db import engine
-    if engine.dialect.name == "postgresql":
+    if engine.dialect.name != "postgresql":
+        scheduler_loop()
+        return
+    announced = False
+    while True:
         conn = engine.connect()
         got = conn.execute(text("select pg_try_advisory_lock(999999)")).scalar()
-        if not got:
-            conn.close()
-            raise SystemExit("another scheduler is already leader")
-        try:
-            scheduler_loop()
-        finally:
-            conn.close()
-    else:
+        if got:
+            if announced:
+                print("scheduler acquired leader lock", flush=True)
+            break
+        conn.close()
+        if not announced:
+            print("scheduler standby: waiting for leader lock", flush=True)
+            announced = True
+        time.sleep(STANDBY_RETRY_S)
+    try:
         scheduler_loop()
+    finally:
+        conn.close()

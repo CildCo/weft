@@ -29,6 +29,9 @@ import NodePalette from "./NodePalette.vue";
 import PipelineNode from "./PipelineNode.vue";
 import { newNode, toFlowEdges, toFlowNodes } from "./nodes";
 import { t } from "../../i18n";
+import { useFlowControlLabels } from "../../composables/useFlowControlLabels";
+
+useFlowControlLabels();
 
 const props = defineProps({
   content: { type: Object, default: () => ({}) },
