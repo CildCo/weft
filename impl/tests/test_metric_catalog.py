@@ -224,7 +224,7 @@ def test_changes_resolve_metric_target_names():
         "project_id": PROJECT_ID, "action": "publish_metric",
         "target": metric_id, "payload": {}}, headers=headers)
     assert created.status_code == 200
-    rows = client.get("/api/v1/changes", headers=headers).json()
+    rows = client.get("/api/v1/changes", headers=headers).json()["items"]
     row = next(r for r in rows if r["action"] == "publish_metric"
                and r["target"] == str(metric_id))
     assert row["target_name"] == "Reviewed metric"

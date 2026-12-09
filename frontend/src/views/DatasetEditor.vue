@@ -1,12 +1,15 @@
 <template>
-  <div class="model-page">
+  <page-shell archetype="form" name="dataset-editor">
+    <div class="editor-frame">
     <div class="head">
       <el-button link @click="$router.push('/datasets')":aria-label="t('common.back')">←</el-button>
       <el-input v-model="name" size="small" style="width: 240px"
-                @change="rename" />
+                :aria-label="t('model.name')" @change="rename" />
       <el-tag size="small" :type="published ? 'success' : 'info'">
         {{ published ? t("ded.published") : t("ded.draft") }}
       </el-tag>
+        <save-state :dirty="draftDirty" :saving="draftSaving"
+                    :saved="draftSaved" />
       <el-radio-group v-model="content.mode" size="small"
                       @change="modeChanged">
         <el-radio-button value="visual">{{ t("ded.visualMode") }}</el-radio-button>
@@ -17,7 +20,7 @@
       <el-button size="small" @click="save()">{{ t("ded.save") }}</el-button>
       <el-button size="small" @click="validate">{{ t("ded.validate") }}</el-button>
       <el-button size="small" :loading="previewing" @click="preview">{{ t("ded.preview") }}</el-button>
-      <el-button size="small" type="primary" @click="publish">{{ t("ded.publish") }}</el-button>
+      <el-button size="small" type="primary" @click="impactOpen = true">{{ t("ded.publish") }}</el-button>
       <el-button size="small" @click="openPolicies">{{ t("ded.rowPolicies") }}</el-button>
       <el-button size="small" @click="openColumnPolicies">{{ t("ded.columnMasking") }}</el-button>
       <el-button size="small" @click="versionsOpen = true">{{ t("ded.versions") }}</el-button>
@@ -30,6 +33,7 @@
           <div class="sql-bar">
             <span>{{ t("ded.datasource") }}</span>
             <el-select v-model="content.query.datasource_id" size="small"
+                       :aria-label="t('menu.datasources')"
                        style="width: 220px">
               <el-option v-for="d in datasources" :key="d.id" :value="d.id"
                          :label="d.name" />
@@ -52,12 +56,14 @@
                @open="loadPolicies">
       <div class="policy-add">
         <el-select v-model="policyForm.column" filterable
+                   :aria-label="t('ded.column')"
                    :placeholder="t('ded.column')"
                    size="small" style="width: 130px">
           <el-option v-for="c in policyColumns" :key="c" :value="c"
                      :label="c" />
         </el-select>
-        <el-select v-model="policyForm.op" size="small" style="width: 100px">
+        <el-select v-model="policyForm.op" size="small"
+                   :aria-label="t('ded.operation')" style="width: 100px">
           <el-option v-for="op in policyOps" :key="op" :value="op"
                      :label="op" />
         </el-select>
@@ -65,6 +71,7 @@
                   :placeholder="t('ded.value')"
                   style="width: 150px" />
         <el-select v-model="policyForm.roles" multiple size="small"
+                   :aria-label="t('ded.roles')"
                    :placeholder="t('ded.roles')" style="width: 190px">
           <el-option v-for="r in roles" :key="r" :value="r" :label="r" />
         </el-select>
@@ -102,18 +109,21 @@
                size="720px" @open="loadColumnPolicies">
       <div class="policy-add">
         <el-select v-model="columnForm.column" filterable
+                   :aria-label="t('ded.column')"
                    :placeholder="t('ded.column')"
                    size="small" style="width: 130px">
           <el-option v-for="c in policyColumns" :key="c" :value="c"
                      :label="c" />
         </el-select>
         <el-select v-model="columnForm.classification" size="small"
+                   :aria-label="t('ded.classification')"
                    style="width: 130px">
           <el-option value="pii" label="PII" />
           <el-option value="confidential" :label="t('ded.confidential')" />
           <el-option value="sensitive" :label="t('ded.sensitive')" />
         </el-select>
         <el-select v-model="columnForm.mask_type" size="small"
+                   :aria-label="t('ded.maskType')"
                    style="width: 120px">
           <el-option value="redact" :label="t('ded.maskRedact')" />
           <el-option value="partial" :label="t('ded.maskPartial')" />
@@ -121,6 +131,7 @@
           <el-option value="null" :label="t('ded.maskNull')" />
         </el-select>
         <el-select v-model="columnForm.exempt_roles" multiple size="small"
+                   :aria-label="t('ded.exemptRoles')"
                    :placeholder="t('ded.exemptRoles')" style="width: 180px">
           <el-option v-for="r in roles" :key="r" :value="r" :label="r" />
         </el-select>
@@ -164,20 +175,29 @@
         <el-table-column prop="version" :label="t('ded.version')" width="70" />
         <el-table-column prop="status" :label="t('ded.status')" width="100" />
         <el-table-column prop="created_by" :label="t('ded.createdBy')" />
-        <el-table-column :label="t('ded.operation')" width="90">
+        <el-table-column :label="t('ded.operation')" width="150">
           <template #default="{ row }">
+            <el-button link @click="openDiff(row)">
+              {{ t("ded.compare") }}
+            </el-button>
             <el-button link :disabled="row.current || row.status === 'draft'"
                        @click="rollback(row)">{{ t("ded.rollback") }}</el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-drawer>
+    <version-diff-drawer v-model="diffOpen" :asset-id="id"
+                         :version="diffVersion" :current="content" />
+    <publish-impact-dialog v-model="impactOpen" :asset-id="id"
+                           @confirm="publish" />
     <lineage-drawer v-model="lineageOpen" :asset-id="id" />
     <governance-drawer v-model="governanceOpen" :asset-id="id" />
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -188,7 +208,10 @@ import VisualBuilder from "../studio/api/VisualBuilder.vue";
 import SqlEditor from "../studio/api/SqlEditor.vue";
 import LineageDrawer from "../components/LineageDrawer.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
+import VersionDiffDrawer from "../components/VersionDiffDrawer.vue";
+import PublishImpactDialog from "../components/PublishImpactDialog.vue";
 import { useDraftSafety } from "../draftSafety";
+import SaveState from "../components/ui/SaveState.vue";
 import { normalizeContent } from "../studio/api/content";
 
 const route = useRoute();
@@ -205,6 +228,14 @@ const sql = ref("");
 const previewing = ref(false);
 const versions = ref([]);
 const versionsOpen = ref(false);
+const diffOpen = ref(false);
+const diffVersion = ref(0);
+const impactOpen = ref(false);
+
+function openDiff(row) {
+  diffVersion.value = row.version;
+  diffOpen.value = true;
+}
 const lineageOpen = ref(false);
 const governanceOpen = ref(false);
 const policiesOpen = ref(false);
@@ -367,6 +398,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function rename() {
   try {
@@ -439,22 +472,22 @@ onMounted(load);
 
 <style scoped>
 .policy-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.policy-hint { color: #6b7280; font-size: 12px; margin: 8px 0; }
-.model-page { height: calc(100vh - 104px); display: flex; flex-direction: column;
-              background: #f8fafc; border: 1px solid #e5e7eb;
-              border-radius: 10px; overflow: hidden; }
+.policy-hint { color: var(--odf-muted); font-size: var(--text-xs); margin: 8px 0; }
+.editor-frame { height: calc(100vh - 104px); display: flex; flex-direction: column;
+              background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+              border-radius: var(--radius-md); overflow: hidden; }
 .head { height: 52px; display: flex; align-items: center; gap: 8px;
-        padding: 0 12px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+        padding: 0 12px; background: var(--odf-surface); border-bottom: 1px solid var(--odf-rule-soft); }
 .spacer { flex: 1; }
 .body { flex: 1; display: grid; grid-template-columns: 1fr 380px;
         min-height: 0; }
-.center { overflow: auto; background: #fff; }
-.right { background: #fff; border-left: 1px solid #e5e7eb; overflow: auto;
+.center { overflow: auto; background: var(--odf-surface); }
+.right { background: var(--odf-surface); border-left: 1px solid var(--odf-rule-soft); overflow: auto;
          padding: 10px; }
-.stats { margin: 8px 0; font-size: 12px; color: #475569; }
-.sql { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px;
-       font-size: 11px; white-space: pre-wrap; }
+.stats { margin: 8px 0; font-size: var(--text-xs); color: var(--odf-ink); }
+.sql { background: var(--odf-ink); color: var(--odf-rule-soft); padding: 8px; border-radius: var(--radius-sm);
+       font-size: var(--text-xs); white-space: pre-wrap; }
 .sql-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-           border-bottom: 1px solid #eef2f7; font-size: 12px; }
-.muted { color: #64748b; font-size: 12px; }
+           border-bottom: 1px solid var(--odf-canvas-rule); font-size: var(--text-xs); }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 </style>

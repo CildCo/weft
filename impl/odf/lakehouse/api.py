@@ -1,4 +1,5 @@
 import logging
+import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,9 +9,10 @@ from sqlalchemy.orm import Session
 from odf.db import get_session
 from odf.lakehouse.maintenance import maintain
 from odf.lakehouse.properties import build_spec
-from odf.lakehouse.service import (ensure_schema, list_tables, project_schema,
-                                   table_columns)
-from odf.models import Datasource
+from odf.lakehouse.service import (ensure_schema, list_schemas, page_tables,
+                                   preview, project_schema, rollback,
+                                   snapshot_diff, table_columns)
+from odf.models import Dataset, Datasource
 from odf.services.auth import require_editor, require_user
 from odf.services.engine_jobs import submit_job
 from odf.services.metadata import sync_datasource
@@ -19,6 +21,14 @@ from odf.trino.client import client_for_datasource
 
 router = APIRouter()
 _log = logging.getLogger("odf.lakehouse")
+
+_SCHEMA_PROJECT = re.compile(r"^odf_p(\d+)$", re.IGNORECASE)
+
+
+def _guard_schema(claims: dict, schema: str | None) -> None:
+    match = _SCHEMA_PROJECT.match(schema or "")
+    if match and int(match.group(1)) != int(claims["project_id"]):
+        raise HTTPException(403, "schema belongs to another project")
 
 
 class DsIn(BaseModel):
@@ -52,20 +62,71 @@ def _trino(session, project_id, datasource_id) -> Datasource:
 
 @router.get("/lakehouse/tables")
 def lakehouse_tables(datasource_id: int, schema: str | None = None,
+                     page: int = 1, page_size: int = 50,
+                     q: str | None = None,
                      session: Session = Depends(get_session),
                      claims: dict = Depends(require_user)):
     ds = _trino(session, claims["project_id"], datasource_id)
     client = client_for_datasource(ds)
     target = schema or getattr(client, "schema", "") or project_schema(
         claims["project_id"])
+    _guard_schema(claims, target)
     try:
-        tables = list_tables(client, target)
+        result = page_tables(client, target, page, page_size, q)
     except ValueError as error:
         _log.warning("lakehouse table listing failed: %s", error)
         raise HTTPException(400, "could not read the lakehouse catalog")
     except Exception:
         raise HTTPException(502, "trino query failed")
-    return {"schema": target, "tables": tables}
+    names = [table["table"] for table in result["tables"]]
+    known = {}
+    if names:
+        known = {row.table_name: row.id
+                 for row in session.query(Dataset).filter(
+                     Dataset.datasource_id == ds.id,
+                     Dataset.schema_name == target,
+                     Dataset.table_name.in_(names)).all()}
+    for table in result["tables"]:
+        table["dataset_id"] = known.get(table["table"])
+    return {"schema": target, **result}
+
+
+@router.get("/lakehouse/schemas")
+def lakehouse_schemas(datasource_id: int,
+                      session: Session = Depends(get_session),
+                      claims: dict = Depends(require_user)):
+    ds = _trino(session, claims["project_id"], datasource_id)
+    try:
+        schemas = list_schemas(client_for_datasource(ds))
+        allowed = []
+        for name in schemas:
+            if name.lower() == "information_schema":
+                continue
+            match = _SCHEMA_PROJECT.match(name)
+            if match and int(match.group(1)) != int(claims["project_id"]):
+                continue
+            allowed.append(name)
+        return {"schemas": allowed}
+    except ValueError as error:
+        _log.warning("lakehouse schema listing failed: %s", error)
+        raise HTTPException(400, "could not read the lakehouse catalog")
+    except Exception:
+        raise HTTPException(502, "trino query failed")
+
+
+@router.get("/lakehouse/tables/{table}/preview")
+def lakehouse_preview(table: str, datasource_id: int,
+                      schema: str | None = None, limit: int = 100,
+                      session: Session = Depends(get_session),
+                      claims: dict = Depends(require_user)):
+    _, client, target = _target(session, claims, datasource_id, schema)
+    try:
+        return {"schema": target, "table": _table_name(table),
+                **preview(client, target, table, limit)}
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except Exception:
+        raise HTTPException(502, "trino query failed")
 
 
 @router.get("/lakehouse/tables/{table}/columns")
@@ -122,6 +183,7 @@ def lakehouse_properties(table: str, body: PropertiesIn,
     client = client_for_datasource(ds)
     target = (body.schema_name or getattr(client, "schema", "")
               or project_schema(claims["project_id"]))
+    _guard_schema(claims, target)
     qualified = "%s.%s.%s" % (getattr(client, "catalog", ""), target, table)
     try:
         spec = build_spec(qualified, body.properties, get_settings())
@@ -146,6 +208,7 @@ def lakehouse_maintain(body: MaintainIn, session: Session = Depends(get_session)
     client = client_for_datasource(ds)
     target = (body.schema_name or getattr(client, "schema", "")
               or project_schema(claims["project_id"]))
+    _guard_schema(claims, target)
     try:
         results = maintain(client, target,
                            body.tables or None, body.optimize,
@@ -179,6 +242,12 @@ class TimeTravelIn(BaseModel):
     limit: int = 100
 
 
+class RollbackIn(BaseModel):
+    datasource_id: int
+    schema_name: str | None = None
+    snapshot_id: int
+
+
 def _table_name(table: str) -> str:
     import re
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", table):
@@ -189,8 +258,10 @@ def _table_name(table: str) -> str:
 def _target(session, claims, datasource_id, schema):
     ds = _trino(session, claims["project_id"], datasource_id)
     client = client_for_datasource(ds)
-    return ds, client, (schema or getattr(client, "schema", "")
-                        or project_schema(claims["project_id"]))
+    target = (schema or getattr(client, "schema", "")
+              or project_schema(claims["project_id"]))
+    _guard_schema(claims, target)
+    return ds, client, target
 
 
 @router.get("/lakehouse/tables/{table}/snapshots")
@@ -279,6 +350,38 @@ def lakehouse_time_travel(table: str, body: TimeTravelIn,
         raise HTTPException(502, "trino query failed")
 
 
+@router.post("/lakehouse/tables/{table}/rollback")
+def lakehouse_rollback(table: str, body: RollbackIn,
+                       session: Session = Depends(get_session),
+                       claims: dict = Depends(require_editor)):
+    _, client, target = _target(session, claims, body.datasource_id,
+                                body.schema_name)
+    try:
+        return {"schema": target,
+                **rollback(client, target, _table_name(table),
+                           body.snapshot_id)}
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except Exception:
+        raise HTTPException(502, "trino query failed")
+
+
+@router.get("/lakehouse/tables/{table}/snapshot-diff")
+def lakehouse_snapshot_diff(table: str, datasource_id: int,
+                            from_id: int, to_id: int,
+                            schema: str | None = None,
+                            session: Session = Depends(get_session),
+                            claims: dict = Depends(require_user)):
+    _, client, target = _target(session, claims, datasource_id, schema)
+    try:
+        return {"schema": target, "table": _table_name(table),
+                **snapshot_diff(client, target, table, from_id, to_id)}
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except Exception:
+        raise HTTPException(502, "trino query failed")
+
+
 @router.get("/lakehouse/maintenance")
 def maintenance_list(datasource_id: int | None = None,
                      session: Session = Depends(get_session),
@@ -292,6 +395,8 @@ def maintenance_save(body: MaintenanceIn,
                      session: Session = Depends(get_session),
                      claims: dict = Depends(require_editor)):
     from odf.lakehouse.schedule import upsert
+    if body.schema_name:
+        _guard_schema(claims, body.schema_name)
     try:
         return upsert(session, claims["project_id"], body.datasource_id,
                       body.schema_name, body.table_name, body.cron,

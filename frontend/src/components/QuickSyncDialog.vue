@@ -2,7 +2,7 @@
   <el-dialog :model-value="modelValue" :title="t('quick.title')" width="620px"
              @update:model-value="$emit('update:modelValue', $event)">
     <p class="hint">{{ t("quick.intro") }}</p>
-    <el-form label-width="110px">
+    <el-form label-width="96px">
       <el-form-item :label="t('quick.name')" required>
         <el-input v-model="name" :placeholder="t('quick.namePlaceholder')" />
       </el-form-item>
@@ -156,5 +156,4 @@ watch(() => props.modelValue, (open) => {
 </script>
 
 <style scoped>
-.hint { margin: 0 0 14px; color: #64748b; font-size: 12px; }
 </style>

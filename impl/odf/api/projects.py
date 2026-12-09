@@ -12,8 +12,9 @@ from odf.services.audit import write_audit
 from odf.services.auth import (require_admin, require_approver,
                                require_editor, require_platform_admin,
                                require_project_admin, require_user)
+from odf.services.pagination import envelope, page_query
 from odf.services.platform import is_platform_admin
-from odf.services.projects import (add_member, create_project, list_members,
+from odf.services.projects import (add_member, create_project,
                                    list_projects, list_projects_for_user,
                                    remove_member)
 
@@ -61,6 +62,22 @@ def _project(p):
 def projects(s: Session = Depends(get_session),
              claims: dict = Depends(require_admin)):
     return [_project(p) for p in list_projects(s)]
+
+
+@router.get("/projects/page")
+def projects_page(page: int = 1, page_size: int = 20, q: str | None = None,
+                  s: Session = Depends(get_session),
+                  claims: dict = Depends(require_admin)):
+    from sqlalchemy import or_
+    from odf.models import Project
+    query = s.query(Project)
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter(or_(Project.name.ilike(like),
+                                 Project.code.ilike(like)))
+    rows, total, page, page_size = page_query(
+        query.order_by(Project.id), page, page_size)
+    return envelope([_project(p) for p in rows], total, page, page_size)
 
 
 @router.get("/projects/mine")
@@ -232,16 +249,26 @@ def project_usage(project_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/projects/{project_id}/members")
-def members(project_id: int, s: Session = Depends(get_session),
+def members(project_id: int, page: int = 1, page_size: int = 20,
+            q: str | None = None,
+            s: Session = Depends(get_session),
             claims: dict = Depends(require_project_admin)):
     _scope(s, claims, project_id)
-    rows = list_members(s, project_id)
+    query = (s.query(ProjectMember)
+             .join(User, User.id == ProjectMember.user_id)
+             .filter(ProjectMember.project_id == project_id))
+    if q:
+        query = query.filter(User.username.ilike("%%%s%%" % q))
+    rows, total, page, page_size = page_query(
+        query.order_by(ProjectMember.id), page, page_size)
     users = {u.id: u for u in s.query(User).filter(
         User.id.in_([m.user_id for m in rows])).all()} if rows else {}
-    return [{"id": m.id, "user_id": m.user_id,
-             "username": (users.get(m.user_id).username
-                          if users.get(m.user_id) else None),
-             "role": m.role} for m in rows]
+    return envelope(
+        [{"id": m.id, "user_id": m.user_id,
+          "username": (users.get(m.user_id).username
+                       if users.get(m.user_id) else None),
+          "role": m.role} for m in rows],
+        total, page, page_size)
 
 
 @router.get("/projects/{project_id}/users/lookup")

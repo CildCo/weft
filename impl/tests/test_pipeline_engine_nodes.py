@@ -183,3 +183,62 @@ def test_engine_node_requires_spark_target(tmp_path):
     errors = validate_pipeline_content(session, content, 1)
     assert any(e["node_id"] == "e" and e["field"] == "main_application_file"
                for e in errors)
+
+
+def _spark_code_node(language="sql", code="SELECT 1"):
+    return {"id": "e", "type": "spark",
+            "config": {"name": "odf-code", "image": "apache/spark:3.5.1",
+                       "language": language, "code": code}}
+
+
+def test_validate_accepts_spark_code_without_a_file():
+    from odf.pipeline.validate import validate_pipeline_content
+
+    errors = validate_pipeline_content(
+        None, {"nodes": [_spark_code_node()], "edges": []}, 1)
+    assert errors == []
+
+
+def test_validate_requires_code_for_sql_language():
+    from odf.pipeline.validate import validate_pipeline_content
+
+    errors = validate_pipeline_content(
+        None, {"nodes": [_spark_code_node(code="  ")], "edges": []}, 1)
+    assert any(e["node_id"] == "e" and e["field"] == "code"
+               for e in errors)
+
+
+def test_validate_rejects_unknown_spark_language():
+    from odf.pipeline.validate import validate_pipeline_content
+
+    errors = validate_pipeline_content(
+        None, {"nodes": [_spark_code_node(language="scala")], "edges": []}, 1)
+    assert any(e["node_id"] == "e" and e["field"] == "language"
+               for e in errors)
+
+
+def test_validate_still_accepts_a_legacy_program_path():
+    from odf.pipeline.validate import validate_pipeline_content
+
+    node = _spark_code_node()
+    node["config"].pop("language")
+    node["config"].pop("code")
+    node["config"]["main_application_file"] = "local:///opt/spark/app.py"
+    errors = validate_pipeline_content(
+        None, {"nodes": [node], "edges": []}, 1)
+    assert errors == []
+
+
+def test_engine_node_forwards_code_to_the_driver(tmp_path, monkeypatch):
+    fake = FakeSpark(status=JobStatus.SUCCEEDED)
+    monkeypatch.setattr("odf.services.engine_jobs._spark_engine", lambda: fake)
+    session = _session(tmp_path)
+    node = _spark_code_node()
+    content = {"nodes": [node], "edges": []}
+    asset = _published(session, content)
+
+    _run(session, asset)
+
+    spec = fake.submitted[0]
+    assert spec.language == "sql"
+    assert spec.code == "SELECT 1"

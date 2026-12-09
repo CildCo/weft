@@ -1,5 +1,6 @@
 <template>
-  <div class="wb-page">
+  <page-shell archetype="detail" name="workbench">
+    <div class="workbench-frame">
     <div class="head">
       <el-tag size="small" type="info">{{ t("wb.readonly") }}</el-tag>
       <div class="spacer" />
@@ -14,13 +15,13 @@
     <el-tabs v-model="tab" class="panel">
       <el-tab-pane :label="t('wb.single')" name="single">
         <div class="query-tabs">
-          <button v-for="(tab, i) in queryTabs" :key="tab.id" type="button"
-                  class="query-tab" :class="{ active: i === activeTab }"
-                  @click="activateTab(i)">
+          <el-button v-for="(tab, i) in queryTabs" :key="tab.id" text
+                     class="query-tab" :class="{ active: i === activeTab }"
+                     @click="activateTab(i)">
             <span>{{ tab.name }}</span>
             <span v-if="queryTabs.length > 1" class="tab-close"
                   @click.stop="closeTab(i)">×</span>
-          </button>
+          </el-button>
           <el-button link size="small" @click="addTab">
             + {{ t("wb.newTab") }}
           </el-button>
@@ -43,13 +44,15 @@
           <div class="query-main">
             <div class="toolbar">
               <el-select v-model="datasourceId"
-                         :placeholder="t('wb.selectSource')" size="small"
+                         :placeholder="t('wb.selectSource')"
+                         :aria-label="t('wb.selectSource')" size="small"
                          style="width: 220px">
                 <el-option v-for="d in datasources" :key="d.id" :value="d.id"
                            :label="`${d.name} (${d.kind})`" />
               </el-select>
               <span class="hint">{{ t("wb.limit") }}</span>
               <el-input-number v-model="limit" :min="1" :max="10000"
+                               :aria-label="t('wb.limit')"
                                size="small" :controls="false"
                                style="width: 90px" />
               <div class="spacer" />
@@ -70,13 +73,15 @@
             <el-input v-model="s.alias" size="small" :placeholder="t('wb.alias')"
                       style="width: 100px" />
             <el-select v-model="s.datasource_id" size="small"
-                       :placeholder="t('wb.datasource')" style="width: 190px"
+                       :placeholder="t('wb.datasource')"
+                       :aria-label="t('wb.datasource')" style="width: 190px"
                        @change="loadTables(s.datasource_id)">
               <el-option v-for="d in datasources" :key="d.id" :value="d.id"
                          :label="d.name" />
             </el-select>
             <el-select v-model="s.table" size="small" filterable
-                       :placeholder="t('wb.table')" style="width: 220px">
+                       :placeholder="t('wb.table')"
+                       :aria-label="t('wb.table')" style="width: 220px">
               <el-option v-for="t in tables[s.datasource_id] || []"
                          :key="(t.schema ? t.schema + '.' : '') + t.table"
                          :value="(t.schema ? t.schema + '.' : '') + t.table"
@@ -94,6 +99,7 @@
         <div class="toolbar">
           <span class="hint">{{ t("wb.limit") }}</span>
           <el-input-number v-model="limit" :min="1" :max="10000"
+                           :aria-label="t('wb.limit')"
                            size="small" :controls="false"
                            style="width: 90px" />
           <div class="spacer" />
@@ -133,12 +139,14 @@
             <el-option value="pie" :label="t('wb.chartPie')" />
           </el-select>
           <el-select v-model="chartDim" size="small" style="width: 130px"
-                     :placeholder="t('wb.dimension')">
+                     :placeholder="t('wb.dimension')"
+                     :aria-label="t('wb.dimension')">
             <el-option v-for="c in result.columns" :key="'d' + c" :value="c"
                        :label="c" />
           </el-select>
           <el-select v-model="chartVal" size="small" style="width: 130px"
-                     :placeholder="t('wb.measure')">
+                     :placeholder="t('wb.measure')"
+                     :aria-label="t('wb.measure')">
             <el-option v-for="c in result.columns" :key="'v' + c" :value="c"
                        :label="c" />
           </el-select>
@@ -146,11 +154,9 @@
         <chart-view v-if="chartOption" :option="chartOption"
                     class="result-chart" />
       </template>
-      <el-table v-else-if="resultView === 'table'" :data="result.rows"
-                size="small" height="380" border>
-        <el-table-column v-for="c in result.columns" :key="c" :prop="c"
-                         :label="c" min-width="130" show-overflow-tooltip />
-      </el-table>
+      <virtual-table v-else-if="resultView === 'table'"
+                     :columns="result.columns" :rows="result.rows"
+                     :height="380" />
       <el-descriptions v-else-if="resultView === 'stats'" :column="2" border>
         <el-descriptions-item :label="t('wb.statRows')">
           {{ result.row_count }}
@@ -177,10 +183,11 @@
       <el-empty v-if="!saved.length" :description="t('wb.noSaved')"
                 :image-size="60" />
       <div v-for="row in saved" :key="row.id" class="saved-row">
-        <button type="button" class="saved-main" @click="applySaved(row)">
+        <div class="saved-main" role="button" tabindex="0"
+             @click="applySaved(row)" @keydown.enter="applySaved(row)">
           <b>{{ row.name }}</b>
           <small>{{ row.tab }} · {{ row.created_at }}</small>
-        </button>
+        </div>
         <el-button link type="danger" @click="removeSaved(row)">
           {{ t("common.remove") }}
         </el-button>
@@ -220,16 +227,20 @@
         <el-button @click="planOpen = false">{{ t("common.close") }}</el-button>
       </template>
     </el-dialog>
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../api";
 import { t } from "../i18n";
 import SqlEditor from "../studio/api/SqlEditor.vue";
 import ChartView from "../studio/dashboard/ChartView.vue";
+import VirtualTable from "../components/VirtualTable.vue";
 import { buildChartOption } from "../studio/shared/chartOptions";
 
 const tab = ref("single");
@@ -261,6 +272,7 @@ let tabSeq = 0;
 const chartType = ref("table");
 const chartDim = ref("");
 const chartVal = ref("");
+const route = useRoute();
 
 const sqlSchema = computed(() => {
   const out = {};
@@ -615,6 +627,29 @@ watch(datasourceId, (id) => {
   if (id) loadTables(id);
 });
 
+function quoteIdent(name) {
+  return '"' + String(name).replace(/"/g, '""') + '"';
+}
+
+async function applyRouteQuery() {
+  const requested = Number(route.query.datasource_id);
+  if (requested && datasources.value.some((d) => d.id === requested)) {
+    datasourceId.value = requested;
+  }
+  let generated = false;
+  if (route.query.sql) {
+    singleSql.value = String(route.query.sql);
+  } else if (route.query.table) {
+    const parts = [route.query.schema, route.query.table]
+      .filter(Boolean).map(quoteIdent);
+    singleSql.value = `SELECT * FROM ${parts.join(".")} LIMIT ${limit.value}`;
+    generated = true;
+  }
+  if (route.query.autorun === "1" && generated && datasourceId.value) {
+    await runSingle();
+  }
+}
+
 onMounted(async () => {
   await loadDatasources();
   tabSeq = 1;
@@ -631,65 +666,65 @@ onMounted(async () => {
   for (const s of sources.value) {
     if (s.datasource_id) await loadTables(s.datasource_id);
   }
+  await applyRouteQuery();
 });
 </script>
 
 <style scoped>
-.wb-page { background: #f8fafc; border: 1px solid #e5e7eb;
-           border-radius: 10px; padding: 14px; }
+.workbench-frame { background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+           border-radius: var(--radius-md); padding: 14px; }
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .spacer { flex: 1; }
 .panel :deep(.el-tabs__header) { margin-bottom: 10px; }
-.toolbar { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .query-tabs { display: flex; align-items: center; gap: 4px;
-              border-bottom: 1px solid #e5e7eb; margin-bottom: 8px;
+              border-bottom: 1px solid var(--odf-rule-soft); margin-bottom: 8px;
               overflow-x: auto; }
-.query-tab { border: 1px solid #e5e7eb; border-bottom: none;
-             background: #f8fafc; padding: 5px 10px; font-size: 12px;
-             color: #475569; cursor: pointer; display: inline-flex;
+.query-tab { border: 1px solid var(--odf-rule-soft); border-bottom: none;
+             background: var(--odf-canvas); padding: 5px 10px; font-size: var(--text-xs);
+             color: var(--odf-ink); cursor: pointer; display: inline-flex;
              gap: 6px; align-items: center; white-space: nowrap; }
-.query-tab.active { background: #fff; color: #1d4ed8; font-weight: 600; }
-.tab-close { color: #94a3b8; }
+.query-tab.active { background: var(--odf-surface); color: var(--odf-accent); font-weight: 600; }
+.tab-close { color: var(--odf-muted); }
 .query-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr);
                 gap: 10px; min-height: 360px; }
-.schema-panel { border: 1px solid #e5e7eb; background: #fff;
+.schema-panel { border: 1px solid var(--odf-rule-soft); background: var(--odf-surface);
                 padding: 6px; overflow: auto; max-height: 460px; }
 .schema-head { display: flex; align-items: center;
                justify-content: space-between; margin-bottom: 6px;
-               font-size: 12px; }
-.schema-panel :deep(.el-tree) { margin-top: 4px; font-size: 12px; }
+               font-size: var(--text-xs); }
+.schema-panel :deep(.el-tree) { margin-top: 4px; font-size: var(--text-xs); }
 .query-main { min-width: 0; }
 .chart-controls { display: flex; gap: 8px; margin-bottom: 8px;
                   flex-wrap: wrap; }
-.inspector-pre { background: #0f172a; color: #e2e8f0; padding: 10px;
-                 border-radius: 6px; font-size: 12px; max-height: 380px;
+.inspector-pre { background: var(--odf-ink); color: var(--odf-rule-soft); padding: 10px;
+                 border-radius: var(--radius-sm); font-size: var(--text-xs); max-height: 380px;
                  overflow: auto; white-space: pre-wrap; }
-.hint { font-size: 12px; color: #6b7280; }
 .saved-row {
   display: flex; align-items: center; gap: 8px;
-  border-bottom: 1px solid #eef2f7; padding: 8px 0;
+  border-bottom: 1px solid var(--odf-canvas-rule); padding: 8px 0;
 }
 .saved-main { flex: 1; display: flex; flex-direction: column; align-items: flex-start;
   gap: 2px; background: none; border: 0; cursor: pointer;
   text-align: left; padding: 0;
 }
-.saved-main b { font-size: 13px; }
-.saved-main small { color: #64748b; font-size: 11px; }
+.saved-main b { font-size: var(--text-sm); }
+.saved-main small { color: var(--odf-muted); font-size: var(--text-xs); }
 .federation { display: flex; flex-direction: column; gap: 6px; }
 .source-row { display: flex; align-items: center; gap: 6px; }
-.result { margin-top: 14px; background: #fff; border: 1px solid #e5e7eb;
-          border-radius: 8px; padding: 10px; }
+.result { margin-top: 14px; background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
+          border-radius: var(--radius-md); padding: 10px; }
 .result-head { display: flex; align-items: center; gap: 10px;
-               margin-bottom: 8px; font-size: 12px; color: #475569;
+               margin-bottom: 8px; font-size: var(--text-xs); color: var(--odf-ink);
                flex-wrap: wrap; }
 .result-chart { height: 360px; width: 100%; }
-.hist-row { border-bottom: 1px solid #eef2f7; padding: 10px 2px; cursor: pointer; }
-.hist-row:hover { background: #f8fafc; }
+.hist-row { border-bottom: 1px solid var(--odf-canvas-rule); padding: 10px 2px; cursor: pointer; }
+.hist-row:hover { background: var(--odf-canvas); }
 .hist-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.hist-source { font-size: 12px; color: #334155; }
-.hist-meta { font-size: 11px; color: #94a3b8; margin-left: auto; }
+.hist-source { font-size: var(--text-xs); color: var(--odf-ink); }
+.hist-meta { font-size: var(--text-xs); color: var(--odf-muted); margin-left: auto; }
 .hist-sql { font-family: ui-monospace, Menlo, Consolas, monospace;
-            font-size: 12px; color: #1e293b; white-space: nowrap;
+            font-size: var(--text-xs); color: var(--odf-muted); white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis; }
-.hist-error { font-size: 12px; color: #b91c1c; margin-top: 2px; }
+.hist-error { font-size: var(--text-xs); color: var(--odf-red); margin-top: 2px; }
+.query-tabs .el-button + .el-button { margin-left: 0; }
 </style>

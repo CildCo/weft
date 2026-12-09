@@ -5,7 +5,8 @@
              :nodes-draggable="true" :min-zoom="0.3" :max-zoom="1.6"
              fit-view-on-init @node-click="onClick">
       <Background pattern-color="#e2e8f0" :gap="18" />
-      <Controls :show-interactive="false" />
+      <Controls :show-interactive="true" />
+      <MiniMap pannable zoomable />
     </VueFlow>
     <empty-state v-else :title="emptyText" />
   </div>
@@ -16,10 +17,14 @@ import { computed, markRaw } from "vue";
 import { MarkerType, VueFlow } from "@vue-flow/core";
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
+import { MiniMap } from "@vue-flow/minimap";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import EmptyState from "./EmptyState.vue";
 import GraphNode from "./GraphNode.vue";
+import { useFlowControlLabels } from "../composables/useFlowControlLabels";
+
+useFlowControlLabels();
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -139,8 +144,8 @@ function onClick(event) {
 <style scoped>
 .graph-wrap {
   width: 100%;
-  background: #fbfcfe;
-  border: 1px solid #e5e7eb;
+  background: var(--odf-canvas, var(--odf-canvas));
+  border: 1px solid var(--odf-rule-soft);
   border-radius: 8px;
   overflow: hidden;
   position: relative;

@@ -7,7 +7,7 @@ from odf.connectors.s3 import S3Source
 from odf.connectors.hive import HiveSource
 from odf.connectors.dm import DmSource
 from odf.connectors.sql import SQLSink, SQLSource
-from odf.connectors.trino import TrinoSource
+from odf.connectors.trino import TrinoSink, TrinoSource
 
 SOURCE_SQL_KINDS = ("postgres", "postgresql", "sqlite", "mysql",
                     "mariadb", "oracle", "mssql", "sqlserver")
@@ -48,6 +48,8 @@ def sink_for(ds, dag):
     from odf.connectors.registry import EXTRA_SINKS
     if ds.kind in EXTRA_SINKS:
         return EXTRA_SINKS[ds.kind](ds, dag)
+    if ds.kind == "trino":
+        return TrinoSink(ds, dag)
     if ds.kind in SINK_KINDS:
         return SQLSink(ds, dag)
     if ds.kind == "http":

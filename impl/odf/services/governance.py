@@ -14,10 +14,19 @@ def _domain(session, project_id, domain_id):
     return row
 
 
-def list_domains(session, project_id):
+def list_domains(session, project_id, page=None, page_size=20, q=None):
     from odf.models import Domain
-    return (session.query(Domain).filter_by(project_id=project_id)
-            .order_by(Domain.name).all())
+    from odf.services.pagination import envelope, limits
+    query = session.query(Domain).filter_by(project_id=project_id)
+    if q:
+        query = query.filter(Domain.name.ilike("%%%s%%" % q))
+    ordered = query.order_by(Domain.name)
+    if page is None:
+        return ordered.all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def create_domain(session, project_id, name, description="", owner=""):
@@ -79,12 +88,22 @@ def delete_domain(session, project_id, domain_id):
     session.commit()
 
 
-def list_terms(session, project_id, domain_id=None):
+def list_terms(session, project_id, domain_id=None, page=None,
+               page_size=20, q=None):
     from odf.models import GlossaryTerm
-    q = session.query(GlossaryTerm).filter_by(project_id=project_id)
+    from odf.services.pagination import envelope, limits
+    query = session.query(GlossaryTerm).filter_by(project_id=project_id)
     if domain_id is not None:
-        q = q.filter_by(domain_id=domain_id)
-    return q.order_by(GlossaryTerm.term).all()
+        query = query.filter_by(domain_id=domain_id)
+    if q:
+        query = query.filter(GlossaryTerm.term.ilike("%%%s%%" % q))
+    ordered = query.order_by(GlossaryTerm.term)
+    if page is None:
+        return ordered.all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def create_term(session, project_id, term, definition="", domain_id=None,

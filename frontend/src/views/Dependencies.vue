@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <list-page bare name="dependencies">
     <page-header icon="dependency" :title="t('menu.dependencies')"
                  :intro="t('dep.intro')" />
     <div class="toolbar">
@@ -35,7 +35,7 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('dep.actions')" width="100">
+        <el-table-column class-name="actions-cell" :label="t('dep.actions')" width="100">
           <template #default="{ row }">
             <el-button v-if="canEdit" link type="danger" @click="remove(row)">
               {{ t("dep.delete") }}
@@ -43,6 +43,10 @@
           </template>
         </el-table-column>
       </el-table>
+      <table-pager v-if="view === 'table'" :page="page"
+                   :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
       <empty-state v-if="view === 'table' && !loading && !rows.length"
                    :title="t('dep.empty')" :description="t('dep.intro')"
                    :action-text="canEdit ? t('dep.new') : ''" @action="openCreate" />
@@ -52,7 +56,7 @@
     </el-card>
 
     <el-dialog v-model="dialog" :title="t('dep.new')" width="600px">
-      <el-form label-width="110px">
+      <el-form label-width="96px">
         <el-form-item :label="t('dep.downstream')" required>
           <el-select v-model="form.downstream_id" filterable
                      style="width: 250px; margin-left: 8px"
@@ -80,10 +84,11 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
@@ -91,9 +96,21 @@ import GraphCanvas from "../components/GraphCanvas.vue";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 import { t } from "../i18n";
 
-const rows = ref([]);
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  fetcher: ({ page, page_size }) => api.get(
+    `/dependencies?page=${page}&page_size=${page_size}`),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize,
+} = list;
 const view = ref("table");
 const canEdit = canWrite();
 
@@ -115,7 +132,6 @@ const depGraph = computed(() => {
   return { nodes: [...nodes.values()], edges };
 });
 const pipelines = ref([]);
-const loading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
 const form = reactive({ downstream_id: null, upstream_id: null });
@@ -125,18 +141,12 @@ function optionLabel(row) {
 }
 
 async function load() {
-  loading.value = true;
+  await loadPage(true);
   try {
-    const [deps, pipeRows] = await Promise.all([
-      api.get("/dependencies"),
-      api.get("/pipelines"),
-    ]);
-    rows.value = deps;
+    const pipeRows = await api.get("/pipelines?page_size=200");
     pipelines.value = pipeRows.items || [];
   } catch (e) {
     ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
   }
 }
 
@@ -194,6 +204,6 @@ onMounted(load);
   align-items: center;
   gap: 8px;
 }
-.card { border-radius: 12px; border: 1px solid #e5e7eb; }
-.muted { color: #64748b; font-size: 12px; margin: 0; }
+.card { border-radius: var(--radius-lg); border: 1px solid var(--odf-rule-soft); }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); margin: 0; }
 </style>

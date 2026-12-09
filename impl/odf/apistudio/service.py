@@ -56,8 +56,11 @@ def _run(session, asset, content, params, limit=None, include_sql=False,
                 **query, "filters": [*(query.get("filters") or []), *extra]}}
     try:
         if content.get("mode") == "visual":
-            columns = table_columns(session, ds, content["query"]["table"])
-            sql, binds = compile_visual(content["query"], columns, values)
+            from odf.apistudio.catalog import visual_columns
+            columns, joined = visual_columns(
+                session, ds, content["query"])
+            sql, binds = compile_visual(content["query"], columns, values,
+                                        join_columns=joined)
         else:
             sql, binds = render_sql(content["sql"], defs, values)
         ensure_read_only(sql)

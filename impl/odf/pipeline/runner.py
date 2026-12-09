@@ -1,3 +1,4 @@
+import re
 import time
 
 import pyarrow as pa
@@ -28,11 +29,21 @@ def _check_datasources(session, content, project_id):
     for node in content.get("nodes") or []:
         if node.get("type") not in ("source", "sink"):
             continue
-        ds_id = (node.get("config") or {}).get("datasource_id")
+        config = node.get("config") or {}
+        ds_id = config.get("datasource_id")
         ds = session.get(Datasource, ds_id) if ds_id else None
         if not ds or ds.project_id != project_id:
             raise ValueError(
                 "datasource %s does not belong to this project" % ds_id)
+        table = config.get("table") or ""
+        schema = table.split(".", 1)[0] if "." in table else ""
+        if ds.kind == "trino" and not schema:
+            from odf.trino.client import client_for_datasource
+            schema = getattr(client_for_datasource(ds), "schema", "")
+        match = re.match(r"^odf_p(\d+)$", schema, re.IGNORECASE)
+        if match and int(match.group(1)) != int(project_id):
+            raise ValueError(
+                "schema %s belongs to another project" % schema)
 
 
 def execute_pipeline(session, asset_id, job_id=None, actor="system",

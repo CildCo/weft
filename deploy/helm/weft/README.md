@@ -16,7 +16,7 @@
 helm upgrade --install weft deploy/helm/weft \
   --namespace weft --create-namespace \
   --set image.repository=ghcr.io/cildco/weft \
-  --set image.tag=1.1.0 \
+  --set image.tag=1.2.0 \
   --set secrets.existingSecret=weft-secrets \
   --set ingress.enabled=true --set ingress.host=weft.example.com
 ```

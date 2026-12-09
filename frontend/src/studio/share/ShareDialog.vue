@@ -1,6 +1,6 @@
 <template>
-  <el-button v-if="canShare" size="small" :disabled="!published"
-             @click="open">
+  <el-button v-if="canShare && !hideTrigger" size="small"
+             :disabled="!published" @click="open">
     {{ t("share.share") }}
   </el-button>
   <el-dialog v-model="visible" :title="t('share.title')" width="600px">
@@ -79,6 +79,7 @@ const props = defineProps({
   kind: { type: String, required: true },
   assetId: { type: Number, required: true },
   published: Boolean,
+  hideTrigger: Boolean,
 });
 const canShare = computed(() =>
   ["editor", "approver", "admin"].includes(getRole()));
@@ -122,6 +123,8 @@ function open() {
   createdUrl.value = "";
   load();
 }
+
+defineExpose({ open });
 
 async function create() {
   creating.value = true;
@@ -172,6 +175,5 @@ async function revoke(row) {
 <style scoped>
 .row { display: flex; gap: 8px; align-items: center; }
 .spacer { flex: 1; }
-.hint { font-size: 12px; color: #6b7280; }
 .embed { margin-top: 10px; }
 </style>

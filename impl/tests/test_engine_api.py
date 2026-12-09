@@ -136,7 +136,7 @@ def test_list_jobs_is_project_scoped(monkeypatch):
     assert _submit(client, _headers(915, "editor", 2), theirs).status_code == 201
 
     rows = client.get("/api/v1/engine/jobs",
-                      headers=_headers(915, "editor", 1)).json()
+                      headers=_headers(915, "editor", 1)).json()["items"]
     names = [r["name"] for r in rows]
     assert mine in names
     assert theirs not in names

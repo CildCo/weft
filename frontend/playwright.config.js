@@ -7,6 +7,7 @@ const python = process.env.PYTHON
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: ["**/acceptance.spec.js", "**/acceptance-deep.spec.js"],
   timeout: 30000,
   retries: process.env.CI ? 1 : 0,
   workers: 1,

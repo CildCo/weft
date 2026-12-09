@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-page">
+  <admin-shell name="admin-operations">
     <section class="tiles">
       <stat-tile icon="job" :label="t('adm.queue')"
                  :value="summary.jobs?.queued ?? 0" />
@@ -17,7 +17,7 @@
       <el-card shadow="never">
         <template #header><b>{{ t("adm.maintenance") }}</b></template>
         <p class="muted">{{ t("adm.maintenanceIntro") }}</p>
-        <pre class="code">scripts/backup.sh             # database + file backup
+        <pre class="code" tabindex="0">scripts/backup.sh             # database + file backup
 scripts/restore.sh &lt;archive&gt;  # restore (stops writers first)
 deploy/systemd/odf-backup.timer
 weft rotate-jwt-secret
@@ -52,9 +52,10 @@ weft rotate-fernet --old-key ... --new-key ...</pre>
           <el-button type="primary" @click="downloadBackup">
             {{ t("adm.backupExport") }}
           </el-button>
-          <el-upload :show-file-list="false" :http-request="restoreBackup">
-            <el-button>{{ t("adm.backupRestore") }}</el-button>
-          </el-upload>
+          <el-button @click="backupInput.click()">
+            {{ t("adm.backupRestore") }}
+          </el-button>
+          <input ref="backupInput" type="file" hidden @change="onBackupFile" />
         </div>
       </el-card>
 
@@ -108,7 +109,7 @@ weft rotate-fernet --old-key ... --new-key ...</pre>
 
       <el-card shadow="never">
         <template #header><b>{{ t("adm.auditDelivery") }}</b></template>
-        <el-form label-width="130px" size="small">
+        <el-form label-width="96px" size="small">
           <el-form-item :label="t('adm.auditRetention')">
             <el-input-number v-model="audit.retention_days" :min="0"
                              :max="3650" controls-position="right" />
@@ -143,10 +144,11 @@ weft rotate-fernet --old-key ... --new-key ...</pre>
         </el-button>
       </el-card>
     </div>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
+import AdminShell from "../../components/shell/AdminShell.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg, getToken } from "../../api";
@@ -160,6 +162,7 @@ const runtime = ref({});
 const audit = reactive({ retention_days: 0, siem_url: "", siem_token: "" });
 const alerts = reactive({ webhook_url: "" });
 const auditSaving = ref(false);
+const backupInput = ref(null);
 const retention = ref({ policies: {}, counts: {} });
 const doctor = ref({});
 const retentionRows = computed(() =>
@@ -185,6 +188,12 @@ async function downloadBackup() {
   } catch (e) {
     ElMessage.error(errMsg(e));
   }
+}
+
+async function onBackupFile(event) {
+  const file = event.target.files?.[0];
+  if (file) await restoreBackup({ file });
+  event.target.value = "";
 }
 
 async function restoreBackup({ file }) {
@@ -296,13 +305,13 @@ onMounted(async () => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
-.muted { color: #64748b; font-size: 12px; line-height: 1.6; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); line-height: 1.6; }
 .code {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: var(--odf-ink);
+  color: var(--odf-rule-soft);
   padding: 12px 14px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
   overflow: auto;
 }
 .flag-row {
@@ -310,11 +319,23 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 6px 0;
-  font-size: 13px;
-  color: #334155;
+  font-size: var(--text-sm);
+  color: var(--odf-ink);
+}
+.backup-upload {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--odf-rule);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--odf-ink);
 }
 @media (max-width: 900px) {
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .grid { grid-template-columns: 1fr; }
 }
+.backup-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 </style>

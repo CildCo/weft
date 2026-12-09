@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -80,7 +81,7 @@ def test_file_routes(tmp_path, monkeypatch):
                                "text/plain")}, headers=h)
     assert r.status_code == 200
     fid = r.json()["id"]
-    listed = c.get("/api/v1/files", headers=h).json()
+    listed = c.get("/api/v1/files", headers=h).json()["items"]
     assert listed[0]["name"] == "hello.txt"
     down = c.get(f"/api/v1/files/{fid}/download", headers=h)
     assert down.status_code == 200 and down.content == b"hi"
@@ -99,6 +100,16 @@ def test_store_recreates_missing_blob(tmp_path, monkeypatch):
     b = service.store_bytes(s, 1, "b.txt", "text/plain", b"heal", "u")
     assert a["sha256"] == b["sha256"]
     assert any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+def test_local_file_lists_a_usable_source_path(tmp_path, monkeypatch):
+    s = _env(tmp_path, monkeypatch)
+    out = service.store_bytes(s, 1, "sales.csv", "text/csv", b"id\n1\n", "u")
+    listed = service.list_files(s, 1)[0]
+    path = Path(listed["path"])
+    assert listed["path"] == out["path"]
+    assert path.is_file()
+    assert tmp_path.resolve() in path.parents
 
 
 def test_stream_upload_size_and_chunks(tmp_path, monkeypatch):

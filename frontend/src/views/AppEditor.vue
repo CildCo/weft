@@ -1,38 +1,31 @@
 <template>
-  <div class="app-page">
-    <div class="head">
-      <el-button link @click="$router.push('/apps')":aria-label="t('common.back')">←</el-button>
-      <el-input v-model="name" size="small" style="width: 220px"
-                @change="rename" />
-      <el-tag size="small" :type="published ? 'success' : 'info'">
-        {{ published ? t("aedit.published") : t("aedit.draft") }}
-      </el-tag>
-      <favorite-button type="app" :id="id" />
-      <div class="spacer" />
-      <history-controls :can-undo="canUndo" :can-redo="canRedo"
-                        @undo="history.undo" @redo="history.redo" />
-      <el-button size="small" @click="save()">{{ t("aedit.save") }}</el-button>
-      <el-button size="small" @click="validate">
-        {{ t("aedit.validate") }}
-      </el-button>
-      <el-button size="small" :loading="loadingData" @click="refresh">
-        {{ t("aedit.refreshData") }}
-      </el-button>
-      <el-button size="small" type="primary" @click="publish">
-        {{ t("aedit.publish") }}
-      </el-button>
-      <el-button size="small" @click="governanceOpen = true">
-        {{ t("gov.button") }}
-      </el-button>
-      <el-button size="small" @click="versionsOpen = true">
-        {{ t("aedit.versions") }}
-      </el-button>
-      <el-button size="small" :disabled="!published"
-                 @click="$router.push(`/apps/${id}/run`)">
-        {{ t("aedit.run") }}
-      </el-button>
-      <ShareDialog kind="apps" :asset-id="id" :published="published" />
-    </div>
+  <studio-shell raw name="app-editor">
+    <div class="app-editor">
+    <page-toolbar>
+      <template #left>
+        <el-button link @click="$router.push('/apps')"
+                   :aria-label="t('common.back')">←</el-button>
+        <el-input v-model="name" size="small" style="width: 220px"
+                  :aria-label="t('apps.name')" @change="rename" />
+        <el-tag size="small" :type="published ? 'success' : 'info'">
+          {{ published ? t("aedit.published") : t("aedit.draft") }}
+        </el-tag>
+          <save-state :dirty="draftDirty" :saving="draftSaving"
+                      :saved="draftSaved" />
+        <favorite-button type="app" :id="id" />
+      </template>
+      <template #right>
+        <history-controls :can-undo="canUndo" :can-redo="canRedo"
+                          @undo="history.undo" @redo="history.redo" />
+        <el-button size="small" @click="save()">{{ t("aedit.save") }}</el-button>
+        <el-button size="small" type="primary" @click="impactOpen = true">
+          {{ t("aedit.publish") }}
+        </el-button>
+        <action-menu :items="headerActions" @command="onHeaderCommand" />
+      </template>
+    </page-toolbar>
+    <share-dialog ref="shareRef" kind="apps" :asset-id="id"
+                  :published="published" hide-trigger />
 
     <div class="body">
       <aside class="left">
@@ -57,6 +50,7 @@
                       :placeholder="t('aedit.pageTitle')" />
             <el-select :model-value="currentPage.visible_roles || []"
                        multiple clearable size="small" style="width: 100%"
+                       :aria-label="t('aedit.pageRolesAll')"
                        :placeholder="t('aedit.pageRolesAll')"
                        @update:model-value="setPageRoles">
               <el-option v-for="r in formRoles" :key="r" :value="r"
@@ -85,6 +79,7 @@
             <el-input v-model="p.name" size="small" placeholder="name"
                       @change="resetParams" />
             <el-select v-model="p.type" size="small" style="width: 92px"
+                       :aria-label="t('aedit.paramType')"
                        @change="resetParams">
               <el-option v-for="pty in paramTypes" :key="pty" :value="pty"
                          :label="pty" />
@@ -109,15 +104,16 @@
             </el-button>
           </div>
           <div class="palette">
-            <el-button v-for="ct in types" :key="ct.type" size="small"
-                       class="add" @click="addComponent(ct.type)">
-              + {{ t(ct.labelKey) }}
+            <el-button v-for="ct in types" :key="ct.type" text
+                       class="palette-tile" @click="addComponent(ct.type)">
+              {{ t(ct.labelKey) }}
             </el-button>
           </div>
           <div class="add-target">
             <span>{{ t("aedit.addTo") }}</span>
             <el-select v-model="addTarget" size="small" filterable
-                       style="flex: 1">
+                       style="flex: 1"
+                       :aria-label="t('aedit.addTo')">
               <el-option v-for="opt in addTargets" :key="opt.value"
                          :value="opt.value" :label="opt.label" />
             </el-select>
@@ -128,10 +124,10 @@
           <div class="components">
             <div v-for="row in visibleOutline" :key="row.comp.id"
                  class="comp-row" draggable="true"
-                 :class="{ active: row.comp.id === selectedId,
+                 :class="{ active: selectedIds.includes(row.comp.id),
                            nested: row.depth > 0 }"
                  :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
-                 @click="selectComponent(row.comp.id)"
+                 @click="selectComponent(row.comp.id, $event)"
                  @dragstart="dragRow = row" @dragover.prevent
                  @drop.prevent="dropComponent(row)"
                  @dragend="dragRow = null">
@@ -159,6 +155,10 @@
 
       <main class="canvas" v-loading="loadingData">
         <div class="canvas-toolbar">
+          <el-button size="small" :type="previewing ? 'warning' : ''"
+                     @click="previewing = !previewing">
+            {{ previewing ? t("edit.design") : t("edit.preview") }}
+          </el-button>
           <el-radio-group v-model="previewDevice" size="small">
             <el-radio-button value="desktop">
               {{ t("aedit.desktop") }}
@@ -167,10 +167,17 @@
               {{ t("aedit.tablet") }}
             </el-radio-button>
           </el-radio-group>
+          <selection-toolbar v-if="selectedIds.length"
+                             :count="selectedIds.length"
+                             :can-paste="clipboardHas"
+                             @duplicate="duplicateSelected"
+                             @copy="copySelected" @paste="pasteClipboard"
+                             @delete="removeSelected" />
         </div>
         <div class="canvas-frame"
              :class="{ tablet: previewDevice === 'tablet' }">
-          <div v-if="currentPage?.params?.length" class="preview-filters">
+          <div v-if="!previewing && currentPage?.params?.length"
+               class="preview-filters">
             <div v-for="p in currentPage.params" :key="p.name" class="filter">
               <span>{{ p.name }}</span>
               <el-input v-model="paramValues[p.name]" size="small"
@@ -178,37 +185,47 @@
                         @change="refresh" />
             </div>
           </div>
-          <AppCanvas v-if="currentPage" :key="currentPage.id" design
+          <AppCanvas v-if="currentPage && !previewing" :key="currentPage.id"
+                     design
                      :page="currentPage" :data="data" :params="paramValues"
                      :component-state="previewComponents"
                      :stacked="previewDevice === 'tablet'"
-                     :selected-id="selectedId" :on-submit="submitForm"
+                     :selected-ids="selectedIds" :on-submit="submitForm"
                      @select="selectComponent"
-                     @drag-start="history.pause"
+                     @select-many="selectMany"
+                     @drag-start="onCanvasDragStart"
                      @change-end="onCanvasChangeEnd"
                      @navigate="navigatePreview" @row="openPreviewRow"
                      @component-change="onPreviewComponentChange" />
+          <AppRuntime v-else-if="currentPage" :page="currentPage"
+                      :data="data" :params="paramValues"
+                      :on-submit="submitForm"
+                      @navigate="navigatePreview" @row="openPreviewRow"
+                      @refresh="refresh" />
         </div>
       </main>
 
-      <aside class="config">
+      <aside class="config" ref="configPane">
         <template v-if="selected">
           <div class="config-head">
             <h4>{{ typeLabel(selected.type) }} {{ t("aedit.config") }}</h4>
-            <el-button link type="danger" @click="removeComponent">
+            <el-button link type="danger" @click="removeSelected">
               {{ t("aedit.delete") }}
             </el-button>
           </div>
+          <el-input v-model="propQuery" size="small" clearable
+                    class="prop-search"
+                    :placeholder="t('aedit.searchProps')" />
           <div class="config-tabs">
-            <button v-for="tab in configTabs" :key="tab.key" type="button"
-                    class="config-tab"
-                    :class="{ active: configTab === tab.key }"
-                    @click="configTab = tab.key">
+            <el-button v-for="tab in configTabs" :key="tab.key" text
+                       class="config-tab"
+                       :class="{ active: configTab === tab.key }"
+                       @click="configTab = tab.key">
               {{ t(tab.label) }}
-            </button>
+            </el-button>
           </div>
           <div v-show="configTab === 'content'">
-          <el-form label-width="76px" size="small">
+          <el-form label-width="96px" size="small">
             <el-form-item :label="t('aedit.title')">
               <el-input v-model="selected.title" />
             </el-form-item>
@@ -217,10 +234,14 @@
                 <el-input v-model="selected.text" type="textarea"
                           :rows="selected.type === 'heading' ? 2 : 6" />
               </el-form-item>
+              <binding-hint :value="selected.text || ''"
+                            :params="paramValues"
+                            :components="previewComponents" />
               <el-form-item :label="t('aedit.insertBinding')">
                 <div class="binding-row">
                   <el-select v-model="bindingPick" size="small" filterable
                              style="flex: 1"
+                             :aria-label="t('aedit.bindingPick')"
                              :placeholder="t('aedit.bindingPick')">
                     <el-option v-for="opt in bindingOptions" :key="opt.value"
                                :value="opt.value" :label="opt.label" />
@@ -237,6 +258,9 @@
               <el-form-item :label="t('aedit.imageUrl')">
                 <el-input v-model="selected.url" placeholder="https://..." />
               </el-form-item>
+              <binding-hint :value="selected.url || ''"
+                            :params="paramValues"
+                            :components="previewComponents" />
               <el-form-item :label="t('aedit.imageAlt')">
                 <el-input v-model="selected.alt" />
               </el-form-item>
@@ -245,6 +269,9 @@
               <el-form-item :label="t('aedit.buttonLabel')">
                 <el-input v-model="selected.label" />
               </el-form-item>
+              <binding-hint :value="selected.label || ''"
+                            :params="paramValues"
+                            :components="previewComponents" />
               <p class="hint">{{ t("aedit.buttonHint") }}</p>
             </template>
             <template v-if="selected.type === 'upload'">
@@ -252,9 +279,10 @@
                 <el-input v-model="selected.label" />
               </el-form-item>
               <el-form-item :label="t('aedit.uploadAccept')">
-                <el-input :model-value="(selected.accept || []).join(',')"
-                          :placeholder="t('aedit.uploadAcceptHint')"
-                          @update:model-value="setAccept" />
+                <tags-field :model-value="(selected.accept || []).join(', ')"
+                            :options="ACCEPT_TYPES"
+                            :placeholder="t('aedit.uploadAcceptHint')"
+                            @update:model-value="setAccept" />
               </el-form-item>
               <el-form-item :label="t('aedit.uploadMaxMb')">
                 <el-input-number v-model="selected.max_mb" :min="1" :max="20" />
@@ -274,18 +302,20 @@
               <el-form-item :label="t('aedit.dataset')">
                 <el-select v-model="selected.dataset_id" filterable
                            style="width: 100%"
+                           :aria-label="t('aedit.dataset')"
                            @change="selectDataset(selected.dataset_id)">
                   <el-option v-for="d in datasets" :key="d.id" :value="d.id"
                              :label="d.name" />
                 </el-select>
               </el-form-item>
               <el-form-item :label="t('aedit.columns')">
-                <el-input v-model="columnsText"
-                          :placeholder="t('aedit.columnsHint')" />
+                <tags-field v-model="columnsText" :options="listColumns"
+                            :placeholder="t('aedit.columnsHint')" />
               </el-form-item>
               <el-form-item :label="t('aedit.listTitleColumn')">
                 <el-select v-model="selected.title_column" clearable
-                           style="width: 100%">
+                           style="width: 100%"
+                           :aria-label="t('aedit.titleColumn')">
                   <el-option v-for="c in listColumns" :key="c" :value="c"
                              :label="c" />
                 </el-select>
@@ -343,6 +373,7 @@
               <el-form-item :label="t('aedit.dataset')">
                 <el-select v-model="selected.dataset_id" filterable
                            style="width: 100%"
+                           :aria-label="t('aedit.dataset')"
                            @change="selectFormDataset(selected.dataset_id)">
                   <el-option v-for="d in datasets" :key="d.id" :value="d.id"
                              :label="d.name" />
@@ -397,10 +428,11 @@
                     </el-checkbox>
                     <el-button link type="danger" size="small"
                                @click="removeField(i)":aria-label="t('common.remove')">×</el-button>
-                    <el-input v-if="f.widget === 'select'" size="small"
-                              :model-value="(f.options || []).join(',')"
-                              :placeholder="t('aedit.optionsHint')"
-                              @update:model-value="setOptions(f, $event)" />
+                    <tags-field v-if="f.widget === 'select'"
+                                class="field-options" size="small"
+                                :model-value="(f.options || []).join(', ')"
+                                :placeholder="t('aedit.optionsHint')"
+                                @update:model-value="setOptions(f, $event)" />
                   </div>
                   <el-button link size="small" @click="addField">
                     {{ t("aedit.addField") }}
@@ -437,8 +469,8 @@
                 </el-select>
               </el-form-item>
               <el-form-item :label="t('aedit.columns')">
-                <el-input v-model="columnsText"
-                          :placeholder="t('aedit.columnsHint')" />
+                <tags-field v-model="columnsText" :options="listColumns"
+                            :placeholder="t('aedit.columnsHint')" />
               </el-form-item>
               <el-form-item :label="t('aedit.rowCount')">
                 <el-input-number v-model="selected.limit" :min="1"
@@ -472,9 +504,8 @@
             </template>
           </el-form>
           </div>
-          <div v-show="configTab === 'layout' && selected.layout"
-               class="layout-box">
-            <h4>{{ t("aedit.layout") }}</h4>
+          <div v-show="configTab === 'layout' && selected.layout">
+            <form-section :title="t('aedit.layout')">
             <div class="layout-grid">
               <el-input-number v-model="selected.layout.x" :min="0" :max="11"
                                size="small" :controls="false"
@@ -490,8 +521,8 @@
                                :aria-label="t('aedit.layoutH')" />
             </div>
             <p class="hint">{{ t("aedit.layoutHint") }}</p>
-            <div class="style-box">
-              <h4>{{ t("aedit.style") }}</h4>
+            </form-section>
+            <form-section :title="t('aedit.style')">
               <div class="style-grid">
                 <div class="style-field">
                   <span>{{ t("aedit.styleBackground") }}</span>
@@ -538,7 +569,7 @@
                                    @update:model-value="setStyle('font_size', $event)" />
                 </div>
               </div>
-            </div>
+            </form-section>
           </div>
           <div v-show="configTab === 'interaction'" class="interaction-pane">
             <div class="visibility-box">
@@ -693,8 +724,11 @@
         <el-table-column prop="version" :label="t('aedit.version')" width="70" />
         <el-table-column prop="status" :label="t('aedit.status')" width="100" />
         <el-table-column prop="created_by" :label="t('aedit.createdBy')" />
-        <el-table-column :label="t('aedit.actions')" width="90">
+        <el-table-column :label="t('aedit.actions')" width="150">
           <template #default="{ row }">
+            <el-button link @click="openDiff(row)">
+              {{ t("aedit.compare") }}
+            </el-button>
             <el-button link :disabled="row.current || row.status === 'draft'"
                        @click="rollback(row)">
               {{ t("aedit.rollback") }}
@@ -703,7 +737,13 @@
         </el-table-column>
       </el-table>
     </el-drawer>
+    <version-diff-drawer v-model="diffOpen" :asset-id="id"
+                         :version="diffVersion" :current="content" />
+    <publish-impact-dialog v-model="impactOpen" :asset-id="id"
+                           @confirm="publish" />
     <governance-drawer v-model="governanceOpen" :asset-id="id" />
+    <asset-activity-drawer v-model="commentsOpen" :asset-id="id"
+                           asset-type="app" />
     <el-drawer v-model="previewRowOpen" :title="t('acomp.detail')"
                size="420px">
       <el-descriptions :column="1" border>
@@ -711,17 +751,21 @@
                               :label="k">{{ v }}</el-descriptions-item>
       </el-descriptions>
     </el-drawer>
-  </div>
+    </div>
+  </studio-shell>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import StudioShell from "../studio/StudioShell.vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../api";
 import { t } from "../i18n";
 import FavoriteButton from "../components/FavoriteButton.vue";
 import AppCanvas from "../studio/app/AppCanvas.vue";
+import AppRuntime from "../studio/app/AppRuntime.vue";
+import BindingHint from "../studio/app/BindingHint.vue";
 import { normalizeLayouts, nextLayout } from "../studio/app/bindings";
 import { childListFor, findComponent, findRow, flatten,
          removeComponent as removeFromTree } from "../studio/app/tree";
@@ -729,25 +773,76 @@ import HistoryControls from "../components/HistoryControls.vue";
 import { bindHistoryKeys, useHistory } from "../composables/useHistory";
 import ShareDialog from "../studio/share/ShareDialog.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
+import AssetActivityDrawer from "../components/AssetActivityDrawer.vue";
+import VersionDiffDrawer from "../components/VersionDiffDrawer.vue";
+import PublishImpactDialog from "../components/PublishImpactDialog.vue";
+import PageToolbar from "../components/ui/PageToolbar.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import FormSection from "../components/ui/FormSection.vue";
+import SelectionToolbar from "../studio/shared/SelectionToolbar.vue";
+import { useSelection } from "../studio/shared/selection";
+import { cloneComponents, clipboardCount, putClipboard, readClipboard }
+  from "../studio/shared/clipboard";
+import { resolveGridCollisions } from "../studio/shared/grid";
+import { useCanvasKeys } from "../studio/shared/useCanvasKeys";
 import { useDraftSafety } from "../draftSafety";
+import SaveState from "../components/ui/SaveState.vue";
+import TagsField from "../components/ui/TagsField.vue";
 
 const route = useRoute();
+const router = useRouter();
+const shareRef = ref(null);
+const headerActions = computed(() => [
+  { key: "validate", label: t("aedit.validate") },
+  { key: "refresh", label: t("aedit.refreshData") },
+  { key: "versions", label: t("aedit.versions") },
+  { key: "governance", label: t("gov.button") },
+  { key: "comments", label: t("asset.comments") },
+  { key: "share", label: t("share.share") },
+  { divider: true },
+  { key: "run", label: t("aedit.run"), disabled: !published.value },
+]);
+
+function onHeaderCommand(command) {
+  if (command === "validate") validate();
+  else if (command === "refresh") refresh();
+  else if (command === "versions") versionsOpen.value = true;
+  else if (command === "governance") governanceOpen.value = true;
+  else if (command === "comments") commentsOpen.value = true;
+  else if (command === "share") shareRef.value?.open();
+  else if (command === "run" && published.value) {
+    router.push(`/apps/${id}/run`);
+  }
+}
 const id = Number(route.params.id);
 const name = ref("");
 const draftVersion = ref(null);
 const governanceOpen = ref(false);
+const commentsOpen = ref(false);
+const diffOpen = ref(false);
+const diffVersion = ref(0);
+const impactOpen = ref(false);
+
+function openDiff(row) {
+  diffVersion.value = row.version;
+  diffOpen.value = true;
+}
 const published = ref(false);
 const content = ref({ start_page: "p1", pages: [] });
 const history = useHistory(content);
 const { canUndo, canRedo } = history;
 bindHistoryKeys(history);
 const currentId = ref("");
-const selectedId = ref("");
+const selection = useSelection();
+const selectedIds = selection.ids;
+const selectedId = selection.primaryId;
+const clipboardHas = ref(clipboardCount("app-component") > 0);
 const dragRow = ref(null);
 const outlineQuery = ref("");
 const addTarget = ref("page");
 const configTab = ref("content");
 const previewDevice = ref("desktop");
+const previewing = ref(false);
 const previewRow = ref({});
 const previewRowOpen = ref(false);
 const previewComponents = reactive({});
@@ -870,6 +965,37 @@ const currentPage = computed(() =>
 const selected = computed(() =>
   currentPage.value ? findComponent(currentPage.value.components, selectedId.value)
     : null);
+
+const configPane = ref(null);
+const propQuery = ref("");
+
+function applyPropertyFilter() {
+  const root = configPane.value;
+  if (!root) return;
+  const query = propQuery.value.trim().toLowerCase();
+  for (const item of root.querySelectorAll(".el-form-item")) {
+    if (!query) {
+      item.style.display = "";
+      continue;
+    }
+    const label = (item.querySelector(".el-form-item__label")?.innerText
+      || "").toLowerCase();
+    const placeholders = [...item.querySelectorAll("input, textarea")]
+      .map((input) => input.getAttribute("placeholder") || "")
+      .join(" ").toLowerCase();
+    item.style.display = label.includes(query)
+      || placeholders.includes(query) ? "" : "none";
+  }
+  for (const hint of root.querySelectorAll(".binding-hint, p.hint")) {
+    hint.style.display = !query
+      || (hint.innerText || "").toLowerCase().includes(query) ? "" : "none";
+  }
+}
+
+watch([propQuery, configTab, () => selected.value?.id], async () => {
+  await nextTick();
+  applyPropertyFilter();
+});
 const outlineRows = computed(() => currentPage.value
   ? flatten(currentPage.value.components || []) : []);
 const visibleOutline = computed(() => {
@@ -988,6 +1114,7 @@ async function load() {
   if (currentPage.value?.components.length) await refresh();
   await loadModel();
   history.reset();
+  selection.clear();
   draftGuard.reset();
 }
 
@@ -999,7 +1126,7 @@ async function loadOptions() {
 }
 
 watch(currentId, async () => {
-  selectedId.value = "";
+  selection.clear();
   addTarget.value = "page";
   outlineQuery.value = "";
   resetParams();
@@ -1141,7 +1268,7 @@ async function addComponent(type) {
     c.value_column = "";
   }
   list.push(c);
-  selectedId.value = c.id;
+  selection.replace(c.id);
   if (type === "metric") await loadModel();
   if (type === "table" && c.dataset_id) await chooseDataset(c.dataset_id);
   if (type === "form" && c.dataset_id) await loadFormSchema(c.dataset_id);
@@ -1203,6 +1330,8 @@ function setAccept(text) {
     .map((item) => item.trim().replace(/^\./, ""))
     .filter(Boolean).slice(0, 10);
 }
+
+const ACCEPT_TYPES = ["csv", "xlsx", "xls", "pdf", "png", "jpg", "json"];
 
 function setPageRoles(roles) {
   if (!currentPage.value) return;
@@ -1327,23 +1456,109 @@ const visibleValueText = computed({
   },
 });
 
-function selectComponent(cid) {
-  selectedId.value = cid;
+function selectComponent(idOrPayload, event) {
+  const payload = idOrPayload && typeof idOrPayload === "object"
+    ? idOrPayload : null;
+  const cid = payload ? payload.id : idOrPayload;
+  const evt = payload ? payload.event : event;
+  const additive = !!(evt
+    && (evt.shiftKey || evt.ctrlKey || evt.metaKey));
+  if (cid) selection.toggle(cid, additive);
+  else selection.clear();
   loadModel();
   if (selected.value?.type === "form" && selected.value.dataset_id) {
     loadFormSchema(selected.value.dataset_id);
   }
 }
 
-function removeComponent() {
-  if (!selected.value) return;
-  const cid = selected.value.id;
-  removeFromTree(currentPage.value.components, cid);
-  delete data.value[cid];
-  selectedId.value = "";
-  if (addTarget.value.includes(cid)) addTarget.value = "page";
-  modelColumns.value = [];
+function selectMany(payload) {
+  const { ids = [], additive = false } = payload || {};
+  if (additive) selection.add(ids);
+  else selection.set(ids);
+  loadModel();
 }
+
+function onCanvasDragStart(cid) {
+  if (cid && !selection.isSelected(cid)) selection.replace(cid);
+  history.pause();
+}
+
+function selectedRows() {
+  const ids = new Set(selectedIds.value);
+  return outlineRows.value.filter((row) => ids.has(row.comp.id));
+}
+
+function copySelected() {
+  const rows = selectedRows();
+  if (!rows.length) return false;
+  putClipboard("app-component", rows.map((row) => row.comp));
+  clipboardHas.value = true;
+  return true;
+}
+
+function pasteClipboard() {
+  const items = readClipboard("app-component");
+  if (!items.length) return false;
+  const anchor = selectedRows()[0];
+  const list = anchor ? anchor.list
+    : (currentPage.value?.components || []);
+  const bottom = list.reduce((max, comp) => Math.max(
+    max, (comp.layout?.y || 0) + (comp.layout?.h || 0)), 0);
+  const clones = cloneComponents(items, { columns: 12, bottom });
+  list.push(...clones);
+  selection.set(clones.map((comp) => comp.id));
+  refresh();
+  return true;
+}
+
+function duplicateSelected() {
+  return copySelected() && pasteClipboard();
+}
+
+function removeSelected() {
+  if (!selectedIds.value.length) return false;
+  for (const cid of [...selectedIds.value]) {
+    removeFromTree(currentPage.value.components, cid);
+    delete data.value[cid];
+    if (addTarget.value.includes(cid)) addTarget.value = "page";
+  }
+  selection.clear();
+  modelColumns.value = [];
+  return true;
+}
+
+function nudge(dx, dy) {
+  const rows = selectedRows();
+  if (!rows.length) return false;
+  for (const row of rows) {
+    row.comp.layout = row.comp.layout
+      || { x: 0, y: 0, w: 6, h: 2 };
+    row.comp.layout.x = Math.max(0, row.comp.layout.x + dx);
+    row.comp.layout.y = Math.max(0, row.comp.layout.y + dy);
+  }
+  for (const row of rows) {
+    resolveGridCollisions(row.list, row.comp,
+      (comp) => comp.layout || { x: 0, y: 0, w: 6, h: 2 });
+  }
+  return true;
+}
+
+function selectAllComponents() {
+  if (!outlineRows.value.length) return false;
+  selection.set(outlineRows.value.map((row) => row.comp.id));
+  return true;
+}
+
+useCanvasKeys({
+  copy: copySelected,
+  paste: pasteClipboard,
+  duplicate: duplicateSelected,
+  remove: removeSelected,
+  selectAll: selectAllComponents,
+  escape: () => selection.clear(),
+  nudge,
+}, computed(() => !versionsOpen.value && !previewRowOpen.value
+  && !governanceOpen.value && !commentsOpen.value));
 
 async function loadModel() {
   modelColumns.value = [];
@@ -1503,6 +1718,8 @@ async function save(silent = false) {
 }
 
 const draftGuard = useDraftSafety({ content, save });
+const { dirty: draftDirty, saving: draftSaving,
+        saved: draftSaved } = draftGuard;
 
 async function rename() {
   try {
@@ -1556,68 +1773,78 @@ onMounted(load);
 </script>
 
 <style scoped>
-.app-page { height: calc(100vh - 104px); display: flex; flex-direction: column;
-            background: #f8fafc; border: 1px solid #e5e7eb;
-            border-radius: 10px; overflow: hidden; }
-.head { height: 52px; display: flex; align-items: center; gap: 8px;
-        padding: 0 12px; background: #fff; border-bottom: 1px solid #e5e7eb; }
-.spacer { flex: 1; }
-.body { flex: 1; display: grid; grid-template-columns: 280px 1fr 320px;
+.app-editor { height: calc(100vh - 104px); display: flex; flex-direction: column;
+            background: var(--odf-canvas); border: 1px solid var(--odf-rule-soft);
+            border-radius: var(--radius-md); overflow: hidden; }
+.body { flex: 1; display: grid; grid-template-columns: 240px 1fr 320px;
         min-height: 0; }
-.left { background: #fff; border-right: 1px solid #e5e7eb; overflow: auto;
-        padding: 10px; }
-.section { margin-bottom: 16px; }
+.left { background: var(--odf-surface); border-right: 1px solid var(--odf-rule-soft); overflow: auto;
+        padding: var(--space-3); }
+.section { margin-bottom: var(--space-4); }
 .section-head { display: flex; justify-content: space-between;
-                align-items: center; font-size: 12px; font-weight: 600;
-                color: #334155; margin-bottom: 6px; }
-.pages { display: flex; flex-direction: column; gap: 3px; }
+                align-items: center; font-size: var(--text-xs); font-weight: 600;
+                color: var(--odf-muted); margin-bottom: var(--space-2);
+                text-transform: uppercase; letter-spacing: 0.04em; }
+.pages { display: flex; flex-direction: column; gap: 2px; }
 .page-row { display: flex; justify-content: space-between; align-items: center;
-            padding: 6px 8px; border-radius: 6px; cursor: pointer;
-            font-size: 12px; color: #475569; }
-.page-row:hover { background: #f1f5f9; }
-.page-row.active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+            padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer;
+            font-size: var(--text-sm); color: var(--odf-muted); }
+.page-row:hover { background: var(--odf-canvas-rule); }
+.page-row.active { background: var(--odf-accent-soft); color: var(--odf-accent); font-weight: 600; }
 .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-actions { display: flex; gap: 4px; align-items: center; margin-top: 6px;
                 flex-wrap: wrap; }
 .param { display: flex; gap: 3px; align-items: center; margin-bottom: 4px;
          flex-wrap: wrap; }
 .param :deep(.el-input) { width: 74px; }
-.palette { display: flex; flex-direction: column; gap: 4px; }
-.palette .add { width: 100%; margin: 0; }
+.palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.palette-tile {
+  height: 32px;
+  border: 1px solid var(--odf-rule-soft);
+  border-radius: var(--radius-sm);
+  background: var(--odf-surface);
+  color: var(--odf-ink);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-tile:hover { border-color: var(--odf-accent); color: var(--odf-accent); }
 .add-target { display: flex; align-items: center; gap: 6px; margin-top: 8px;
-              font-size: 11px; color: #475569; }
+              font-size: var(--text-xs); color: var(--odf-muted); }
 .outline-search { margin-top: 8px; }
 .components { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .comp-row { display: flex; align-items: center; gap: 8px;
-            padding: 6px 8px; border-radius: 6px; cursor: grab;
-            font-size: 12px; color: #475569; }
+            padding: 5px 8px; border-radius: var(--radius-sm); cursor: grab;
+            font-size: var(--text-sm); color: var(--odf-muted); }
 .comp-row.dragging { opacity: 0.5; }
-.comp-row.nested { background: #fafbfc; }
+.comp-row.nested { background: var(--odf-canvas); }
 .comp-row.nested .comp-name { font-weight: 400; }
 .comp-name { flex: 1; min-width: 0; overflow: hidden;
              text-overflow: ellipsis; white-space: nowrap; }
-.drag-handle { color: #cbd5e1; font-size: 11px; letter-spacing: -1px; }
+.drag-handle { color: var(--odf-muted); font-size: var(--text-xs); letter-spacing: -1px; }
 .comp-actions { display: inline-flex; opacity: 0; }
 .comp-row:hover .comp-actions, .comp-row.active .comp-actions {
   opacity: 1;
 }
-.comp-row:hover { background: #f1f5f9; }
-.comp-row.active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
-.comp-type { color: #6b7280; font-size: 11px; }
-.hint { color: #6b7280; font-size: 11px; margin: 8px 0 0; }
-.canvas { overflow: auto; padding: 14px; }
+.comp-row:hover { background: var(--odf-canvas-rule); }
+.comp-row.active { background: var(--odf-accent-soft); color: var(--odf-accent); font-weight: 600; }
+.comp-type { color: var(--odf-muted); font-size: var(--text-xs); }
+.canvas { overflow: auto; padding: var(--space-4); }
 .canvas-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .canvas-frame { width: 100%; transition: max-width 0.2s ease; }
 .canvas-frame.tablet { max-width: 680px; margin: 0 auto;
-                       border: 1px solid #e5e7eb; border-radius: 8px;
-                       padding: 10px; background: #fff; }
+                       border: 1px solid var(--odf-rule-soft); border-radius: var(--radius-md);
+                       padding: 10px; background: var(--odf-surface); }
 .preview-filters { display: flex; gap: 10px; align-items: flex-end;
                    flex-wrap: wrap; margin-bottom: 10px; padding: 8px 10px;
-                   background: #fff; border: 1px solid #e5e7eb;
-                   border-radius: 6px; }
+                   background: var(--odf-surface); border: 1px solid var(--odf-rule-soft);
+                   border-radius: var(--radius-sm); }
 .filter { display: flex; flex-direction: column; gap: 3px;
-          font-size: 11px; color: #475569; }
-.layout-box, .visibility-box { border-top: 1px solid #eef2f7;
+          font-size: var(--text-xs); color: var(--odf-muted); }
+.layout-box, .visibility-box { border-top: 1px solid var(--odf-canvas-rule);
                                margin-top: 10px; padding-top: 10px; }
 .layout-grid { display: grid; grid-template-columns: repeat(4, 1fr);
                gap: 4px; }
@@ -1630,24 +1857,31 @@ onMounted(load);
 .visibility-box + .visibility-box { margin-top: 6px; }
 .tab-list { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .tab-row { display: flex; gap: 4px; align-items: center; }
-.config { background: #fff; border-left: 1px solid #e5e7eb; overflow: auto;
+.config { background: var(--odf-surface); border-left: 1px solid var(--odf-rule-soft); overflow: auto;
           padding: 12px; }
 .config-head { display: flex; justify-content: space-between; align-items: center; }
 .config-tabs { display: flex; gap: 4px; margin: 10px 0 4px;
-               border-bottom: 1px solid #eef2f7; }
+               border-bottom: 1px solid var(--odf-canvas-rule); }
 .config-tab { border: 0; background: transparent; padding: 5px 8px;
-              font-size: 12px; color: #64748b; cursor: pointer;
+              font-size: var(--text-xs); color: var(--odf-muted); cursor: pointer;
               border-bottom: 2px solid transparent; }
-.config-tab.active { color: #1d4ed8; border-bottom-color: #1d4ed8;
+.config-tab.active { color: var(--odf-accent); border-bottom-color: var(--odf-accent);
                      font-weight: 600; }
-.field { display: flex; flex-direction: column; gap: 4px; font-size: 11px;
-         color: #475569; margin-bottom: 8px; }
-.style-box { border-top: 1px solid #eef2f7; margin-top: 10px; padding-top: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs);
+         color: var(--odf-muted); margin-bottom: 8px; }
+.style-box { border-top: 1px solid var(--odf-canvas-rule); margin-top: 10px; padding-top: 10px; }
 .style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .style-field { display: flex; flex-direction: column; gap: 4px;
-               font-size: 11px; color: #475569; }
+               font-size: var(--text-xs); color: var(--odf-muted); }
 .style-field :deep(.el-select), .style-field :deep(.el-input-number) {
   width: 100%;
 }
-h4 { margin: 0 0 12px; font-size: 13px; }
+h4 { margin: 0 0 12px; font-size: var(--text-sm); }
+.prop-search { margin-bottom: 8px; }
+.filter-list { display: flex; flex-direction: column; gap: 6px; }
+.field-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.field-options { width: 170px; }
+.interaction-pane { margin-top: 8px; }
+.palette .el-button + .el-button { margin-left: 0; }
+.config-tabs .el-button + .el-button { margin-left: 0; }
 </style>

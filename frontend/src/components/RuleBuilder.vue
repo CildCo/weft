@@ -94,19 +94,19 @@ function setCustom(text) {
 </script>
 
 <style scoped>
-.rule-hint { color: #64748b; font-size: 12px; margin: 0 0 12px 110px; }
+.rule-hint { color: var(--odf-muted); font-size: var(--text-xs); margin: 0 0 12px 110px; }
 .rule-preview { margin-top: 4px; }
 .rule-preview summary {
   cursor: pointer;
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
 }
 .rule-preview pre {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: var(--odf-ink);
+  color: var(--odf-rule-soft);
   padding: 10px 12px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   overflow: auto;
 }
 </style>

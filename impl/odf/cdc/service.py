@@ -131,10 +131,21 @@ def get_source(session, project_id: int, source_id: int):
     return source
 
 
-def list_sources(session, project_id: int) -> list:
-    return (session.query(CdcSource)
-            .filter_by(project_id=project_id)
-            .order_by(CdcSource.id.desc()).all())
+def list_sources(session, project_id: int, page=None, page_size=20,
+                 q=None, status=None) -> list:
+    from odf.services.pagination import envelope, limits
+    query = session.query(CdcSource).filter_by(project_id=project_id)
+    if q:
+        query = query.filter(CdcSource.name.ilike("%%%s%%" % q))
+    if status:
+        query = query.filter(CdcSource.status == status)
+    ordered = query.order_by(CdcSource.id.desc())
+    if page is None:
+        return ordered.all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def create_source(session, project_id: int, name: str, config: dict,

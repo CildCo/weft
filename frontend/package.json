@@ -1,7 +1,7 @@
 {
   "name": "odf-frontend",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -14,9 +14,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
-    "test:acceptance": "playwright test --config playwright.acceptance.config.js"
+    "test:acceptance": "playwright test --config playwright.acceptance.config.js",
+    "check:ui": "node scripts/check-ui.mjs",
+    "check:layout": "node scripts/check-layout.mjs",
+    "audit:layout": "node audit/run-audit.mjs",
+    "test:visual": "playwright test --config playwright.visual.config.js",
+    "test:layout": "node --test audit/lib/*.test.mjs"
   },
   "dependencies": {
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-python": "^6.2.1",
     "@codemirror/lang-sql": "^6.10.0",
     "@element-plus/icons-vue": "^2.3.1",
     "@vue-flow/background": "^1.3.2",
@@ -30,6 +37,7 @@
     "vue-router": "^5.5.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "vite": "^8.3.7"

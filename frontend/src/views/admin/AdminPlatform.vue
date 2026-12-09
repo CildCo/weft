@@ -1,6 +1,6 @@
 <template>
-  <div class="admin-page">
-    <el-form label-width="160px" class="form">
+  <admin-shell name="admin-platform">
+    <el-form label-width="96px" class="form">
       <el-card shadow="never">
         <template #header><b>{{ t("adm.engines") }}</b></template>
         <el-form-item :label="t('adm.sparkImage')">
@@ -110,10 +110,11 @@
         </el-button>
       </div>
     </el-form>
-  </div>
+  </admin-shell>
 </template>
 
 <script setup>
+import AdminShell from "../../components/shell/AdminShell.vue";
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, errMsg } from "../../api";
@@ -183,8 +184,7 @@ async function syncCatalog() {
 </script>
 
 <style scoped>
-.form :deep(.el-card) { margin-bottom: 14px; border-radius: 10px; }
-.hint { margin-left: 10px; color: #94a3b8; font-size: 12px; }
+.form :deep(.el-card) { margin-bottom: 14px; border-radius: var(--radius-md); }
 .block { display: block; margin: 0 0 4px 160px; }
 .actions { display: flex; justify-content: flex-end; }
 </style>

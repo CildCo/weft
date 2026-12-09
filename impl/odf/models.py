@@ -295,6 +295,26 @@ class CatalogComment(Base):
                                                     nullable=True)
 
 
+class AssetComment(Base):
+    __tablename__ = "asset_comment"
+    __table_args__ = (Index("ix_asset_comment_asset_created",
+                            "asset_id", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id"),
+                                            index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("asset.id"),
+                                          index=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+                                                 default=now, index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(64),
+                                                    nullable=True)
+
+
 class Favorite(Base):
     __tablename__ = "favorite"
     __table_args__ = (UniqueConstraint("project_id", "user_id", "object_type",

@@ -1,14 +1,15 @@
 <template>
   <div ref="host" class="app-grid"
        :class="{ design, empty: !components.length, stacked: compact }"
-       :style="gridStyle" @click.self="onBlank">
+       :style="gridStyle" @pointerdown.self="startMarquee">
     <div v-for="c in components" v-show="design || visible(c)" :key="c.id"
          class="app-widget" :class="[c.type, {
-           selected: selectedId === c.id,
+           selected: selectedIds.includes(c.id),
            dimmed: design && !visible(c),
            card: isCard(c),
          }, toneFor(c),
-         ]" :style="styleFor(c)" @click.stop="$emit('select', c.id)">
+         ]" :style="styleFor(c)"
+         @click.stop="$emit('select', { id: c.id, event: $event })">
       <div v-if="design && !compact" class="widget-head"
            @pointerdown.stop="startDrag(c, $event)">
         <span class="widget-title">{{ c.title || typeLabel(c.type) }}</span>
@@ -19,8 +20,9 @@
           <div v-if="c.title" class="container-title">{{ c.title }}</div>
           <AppCanvas :page="nestedPage(c)" :data="data" :params="params"
                      :component-state="componentState" :design="design"
-                     :stacked="compact" :selected-id="selectedId"
+                     :stacked="compact" :selected-ids="selectedIds"
                      :on-submit="onSubmit" @select="$emit('select', $event)"
+                     @select-many="$emit('select-many', $event)"
                      @drag-start="$emit('drag-start')"
                      @change="$emit('change')"
                      @change-end="$emit('change-end')"
@@ -37,9 +39,10 @@
               <AppCanvas :page="tabPage(tab)" :data="data"
                          :params="params"
                          :component-state="componentState" :design="design"
-                         :stacked="compact" :selected-id="selectedId"
+                         :stacked="compact" :selected-ids="selectedIds"
                          :on-submit="onSubmit"
                          @select="$emit('select', $event)"
+                         @select-many="$emit('select-many', $event)"
                          @drag-start="$emit('drag-start')"
                          @change="$emit('change')"
                          @change-end="$emit('change-end')"
@@ -69,9 +72,10 @@
             <div class="container-title">{{ modalLabel(c) }}</div>
             <AppCanvas :page="nestedPage(c)" :data="data" :params="params"
                        :component-state="componentState" :design="design"
-                       :stacked="compact" :selected-id="selectedId"
+                       :stacked="compact" :selected-ids="selectedIds"
                        :on-submit="onSubmit"
                        @select="$emit('select', $event)"
+                       @select-many="$emit('select-many', $event)"
                        @drag-start="$emit('drag-start')"
                        @change="$emit('change')"
                        @change-end="$emit('change-end')"
@@ -97,14 +101,16 @@
             </el-dialog>
           </template>
         </template>
-        <AppComponent v-else :component="c" :entry="entryFor(c)"
-                      :params="params" :components="componentState"
-                      :visual="visualStyle(c)"
-                      :on-submit="onSubmit" :design="design"
-                      @navigate="$emit('navigate', $event)"
-                      @row="$emit('row', { componentId: c.id, row: $event })"
-                      @change="$emit('component-change', c.id, $event)"
-                      @action="$emit('action', $event)" />
+        <ErrorBoundary v-else>
+          <AppComponent :component="c" :entry="entryFor(c)"
+                        :params="params" :components="componentState"
+                        :visual="visualStyle(c)"
+                        :on-submit="onSubmit" :design="design"
+                        @navigate="$emit('navigate', $event)"
+                        @row="$emit('row', { componentId: c.id, row: $event })"
+                        @change="$emit('component-change', c.id, $event)"
+                        @action="$emit('action', $event)" />
+        </ErrorBoundary>
       </div>
       <span v-if="design && !compact && !visible(c)" class="hidden-flag">
         {{ t("aedit.hidden") }}
@@ -112,6 +118,7 @@
       <span v-if="design && !compact" class="resize"
             @pointerdown.stop="startResize(c, $event)" />
     </div>
+    <div v-if="marquee" class="marquee" :style="marqueeStyle" />
     <div v-if="design && !components.length" class="grid-empty">
       {{ t("aedit.canvasEmpty") }}
     </div>
@@ -122,6 +129,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { t } from "../../i18n";
 import AppComponent from "./AppComponent.vue";
+import ErrorBoundary from "../shared/ErrorBoundary.vue";
 import { highlightTone, isVisible, interpolate,
          visualStyle } from "./bindings";
 import { getRole } from "../../api";
@@ -134,6 +142,7 @@ const props = defineProps({
   params: { type: Object, default: () => ({}) },
   componentState: { type: Object, default: () => ({}) },
   selectedId: { type: String, default: "" },
+  selectedIds: { type: Array, default: () => [] },
   onSubmit: { type: Function, default: null },
   design: Boolean,
   stacked: { type: Boolean, default: null },
@@ -141,14 +150,16 @@ const props = defineProps({
   rowHeight: { type: Number, default: 72 },
 });
 const emit = defineEmits([
-  "select", "change", "change-end", "drag-start", "navigate", "row",
-  "action", "component-change",
+  "select", "select-many", "change", "change-end", "drag-start", "navigate",
+  "row", "action", "component-change",
 ]);
 
 const host = ref(null);
 const width = ref(960);
+const marquee = ref(null);
 let observer = null;
 let drag = null;
+let marqueeSession = null;
 
 const components = computed(() => props.page?.components || []);
 const compact = computed(() => props.stacked === null
@@ -163,6 +174,12 @@ const gridStyle = computed(() => (compact.value
   }));
 const maxBottom = computed(() => maxGridBottom(
   components.value, layoutOf));
+const marqueeStyle = computed(() => {
+  const box = marquee.value;
+  if (!box) return {};
+  return { left: `${box.left}px`, top: `${box.top}px`,
+           width: `${box.width}px`, height: `${box.height}px` };
+});
 const activeTabs = reactive({});
 const modalOpen = reactive({});
 
@@ -248,7 +265,51 @@ function forwardChange(componentId, values) {
 }
 
 function onBlank() {
-  if (props.design) emit("select", "");
+  if (props.design) emit("select", { id: "", event: null });
+}
+
+function startMarquee(event) {
+  if (!props.design || compact.value) return;
+  const box = host.value.getBoundingClientRect();
+  const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+  const origin = { x: event.clientX - box.left, y: event.clientY - box.top };
+  let moved = false;
+  marqueeSession = true;
+  marquee.value = { left: origin.x, top: origin.y, width: 0, height: 0 };
+  const onMove = (e) => {
+    if (!marqueeSession) return;
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    const left = Math.min(origin.x, x);
+    const top = Math.min(origin.y, y);
+    const width = Math.abs(x - origin.x);
+    const height = Math.abs(y - origin.y);
+    if (width > 3 || height > 3) moved = true;
+    marquee.value = { left, top, width, height };
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    const region = marquee.value;
+    marquee.value = null;
+    marqueeSession = null;
+    if (!moved || !region) {
+      emit("select", { id: "", event });
+      return;
+    }
+    const ids = components.value.filter((c) => {
+      const layout = layoutOf(c);
+      const left = layout.x * cellWidth.value + 4;
+      const top = layout.y * props.rowHeight + 4;
+      const right = left + layout.w * cellWidth.value - 8;
+      const bottom = top + layout.h * props.rowHeight - 8;
+      return left < region.left + region.width && right > region.left
+        && top < region.top + region.height && bottom > region.top;
+    }).map((c) => c.id);
+    emit("select-many", { ids, additive });
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
 }
 
 function resolveCollisions(moved) {
@@ -263,17 +324,32 @@ function ensureLayout(c) {
 function startDrag(c, event) {
   if (!props.design || compact.value) return;
   event.preventDefault();
-  emit("drag-start");
-  const l = ensureLayout(c);
+  emit("drag-start", c.id);
+  const group = props.selectedIds.length > 1
+    && props.selectedIds.includes(c.id)
+    ? components.value.filter((item) => props.selectedIds.includes(item.id))
+    : [c];
+  const origins = group.map((item) => {
+    const layout = ensureLayout(item);
+    return { item, layout, x: layout.x, y: layout.y };
+  });
+  const minX = Math.min(...origins.map((entry) => entry.x));
+  const maxRight = Math.max(
+    ...origins.map((entry) => entry.x + entry.layout.w));
+  const minY = Math.min(...origins.map((entry) => entry.y));
   const sx = event.clientX;
   const sy = event.clientY;
-  const ox = l.x;
-  const oy = l.y;
   drag = (e) => {
-    l.x = Math.max(0, ox + Math.round((e.clientX - sx) / cellWidth.value));
-    l.y = Math.max(0, oy + Math.round((e.clientY - sy) / props.rowHeight));
-    l.x = Math.min(l.x, props.columns - l.w);
-    resolveCollisions(c);
+    let dx = Math.round((e.clientX - sx) / cellWidth.value);
+    let dy = Math.round((e.clientY - sy) / props.rowHeight);
+    dx = Math.max(dx, -minX);
+    dx = Math.min(dx, props.columns - maxRight);
+    dy = Math.max(dy, -minY);
+    for (const entry of origins) {
+      entry.layout.x = entry.x + dx;
+      entry.layout.y = entry.y + dy;
+    }
+    for (const entry of origins) resolveCollisions(entry.item);
     emit("change");
   };
   bind();
@@ -331,8 +407,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .app-grid {
   position: relative;
-  background-color: #f8fafc;
-  background-image: linear-gradient(#eef2f7 1px, transparent 1px);
+  background-color: var(--odf-canvas);
+  background-image: linear-gradient(var(--odf-canvas-rule) 1px, transparent 1px);
   min-height: 420px;
   padding-bottom: 4px;
 }
@@ -344,13 +420,13 @@ onBeforeUnmount(() => {
   border-radius: 6px;
 }
 .app-widget.card {
-  background: #fff;
-  border-color: #e5e7eb;
+  background: var(--odf-surface);
+  border-color: var(--odf-rule-soft);
   padding: 10px 12px;
 }
 .app-widget.selected {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 1px #2563eb;
+  border-color: var(--odf-accent);
+  box-shadow: 0 0 0 1px var(--odf-accent);
 }
 .app-widget.dimmed .widget-body { opacity: 0.35; }
 .widget-head {
@@ -358,9 +434,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  color: #64748b;
-  background: #f1f5f9;
+  font-size: var(--text-xs);
+  color: var(--odf-muted);
+  background: var(--odf-canvas-rule);
   margin: -10px -12px 8px;
   padding: 3px 8px;
   cursor: move;
@@ -368,7 +444,7 @@ onBeforeUnmount(() => {
 }
 .app-widget:not(.card) .widget-head {
   margin: 0 0 4px;
-  background: #eef2f7;
+  background: var(--odf-canvas-rule);
   border-radius: 4px;
 }
 .widget-title {
@@ -376,9 +452,9 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  color: #475569;
+  color: #4b5563;
 }
-.widget-type { flex: none; color: #94a3b8; }
+.widget-type { flex: none; color: #4b5563; }
 .widget-body { height: 100%; overflow: auto; }
 .app-grid.design .app-widget.card .widget-body {
   height: calc(100% - 25px);
@@ -390,24 +466,24 @@ onBeforeUnmount(() => {
   width: 12px;
   height: 12px;
   cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 45%, #94a3b8 45%,
-    #94a3b8 55%, transparent 55%, transparent 70%, #94a3b8 70%,
-    #94a3b8 80%, transparent 80%);
+  background: linear-gradient(135deg, transparent 45%, var(--odf-muted) 45%,
+    var(--odf-muted) 55%, transparent 55%, transparent 70%, var(--odf-muted) 70%,
+    var(--odf-muted) 80%, transparent 80%);
 }
 .hidden-flag {
   position: absolute;
   top: 2px;
   right: 8px;
-  font-size: 10px;
-  color: #b45309;
-  background: #fef3c7;
+  font-size: var(--text-xs);
+  color: var(--odf-amber);
+  background: var(--odf-accent-soft);
   border-radius: 3px;
   padding: 0 4px;
 }
-.app-widget.tone-info { border-color: #93c5fd; background: #eff6ff; }
-.app-widget.tone-success { border-color: #86efac; background: #f0fdf4; }
-.app-widget.tone-warning { border-color: #fcd34d; background: #fffbeb; }
-.app-widget.tone-danger { border-color: #fca5a5; background: #fef2f2; }
+.app-widget.tone-info { border-color: var(--odf-accent-soft); background: var(--odf-accent-soft); }
+.app-widget.tone-success { border-color: #86efac; background: var(--odf-accent-soft); }
+.app-widget.tone-warning { border-color: #fcd34d; background: var(--odf-warning-soft); }
+.app-widget.tone-danger { border-color: #fca5a5; background: var(--odf-accent-soft); }
 .app-grid.stacked {
   display: flex;
   flex-direction: column;
@@ -418,18 +494,18 @@ onBeforeUnmount(() => {
 .app-grid.stacked .app-widget { overflow: visible; }
 .app-grid.stacked .widget-body { height: auto; overflow: visible; }
 .container-title {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
-  color: #475569;
+  color: var(--odf-muted);
   margin-bottom: 8px;
 }
 .tab-section { margin-bottom: 12px; }
 .tab-title {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
-  color: #475569;
+  color: var(--odf-muted);
   padding: 4px 8px;
-  background: #eef2f7;
+  background: var(--odf-canvas-rule);
   border-radius: 4px;
   margin-bottom: 8px;
 }
@@ -441,8 +517,12 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
   pointer-events: none;
 }
+.marquee { position: absolute; border: 1px solid var(--odf-accent);
+           background: color-mix(in srgb, var(--odf-accent) 10%,
+                                 transparent);
+           pointer-events: none; z-index: 20; }
 </style>

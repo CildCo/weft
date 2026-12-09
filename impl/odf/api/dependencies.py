@@ -18,9 +18,10 @@ class DependencyIn(BaseModel):
 
 
 @router.get("/dependencies")
-def list_(s: Session = Depends(get_session),
+def list_(page: int = 1, page_size: int = 20,
+          s: Session = Depends(get_session),
           claims: dict = Depends(require_user)):
-    return list_dependencies(s, claims["project_id"])
+    return list_dependencies(s, claims["project_id"], page, page_size)
 
 
 @router.post("/dependencies", status_code=201)

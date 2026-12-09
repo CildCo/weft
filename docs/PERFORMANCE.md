@@ -220,3 +220,74 @@ Notes:
 - Throughput is bounded by the single object store and three executors; it
   rose only 8% from 100M to 350M rows because per-executor work dominates.
   Aggregations scale close to linearly with scanned rows.
+
+## Query cache and dashboard concurrency
+
+Dashboard data, dataset previews and metric queries share a small cache layer.
+The default backend is a process-local LRU cache; set `ODF_REDIS_URL` to use a
+shared Redis instance so all API replicas see the same entries. The cache is
+optional and disabled while every TTL setting is `0`.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `ODF_REDIS_URL` | empty | Shared cache backend; empty keeps the process LRU |
+| `ODF_DASHBOARD_CACHE_TTL_S` | `0` | Dashboard data cache TTL |
+| `ODF_DASHBOARD_CACHE_SIZE` | `256` | LRU entries per process |
+| `ODF_DASHBOARD_PARALLEL_WORKERS` | `4` | Concurrent widget queries per dashboard request |
+
+Dashboard widgets execute concurrently with a bounded thread pool, each on its
+own database session. Set the worker count to `1` to force sequential
+execution; SQLite in-memory databases also fall back to sequential mode because
+separate connections do not share state.
+
+Dashboard responses include `generated_at`, `cached` and `cache_ttl_s`, which
+the console uses to show a data-freshness badge.
+
+### Measuring a dashboard
+
+```bash
+ODF_BASE_URL=http://127.0.0.1:18080 ODF_TOKEN=<token> \
+  python scripts/benchmark_dashboard.py --dashboard 1 --runs 20
+```
+
+The script reports p50/p95/min/max latency and how many responses were served
+from the cache. Run it once with `ODF_DASHBOARD_CACHE_TTL_S=0` and again with a
+TTL to compare cold and warm behaviour.
+
+## 2x acceptance (2026-12-03)
+
+An isolated acceptance run loaded 30M orders, 100M order items, 30M payments
+and 60M events (about 226M rows) and exercised 8-widget dashboards through the
+console. Production services were untouched.
+
+Warm, single-user results:
+
+| Scenario | Cold | Warm |
+| --- | ---: | ---: |
+| Dataset preview, 20 rows | 110 ms | 50 ms |
+| Metric sum over 30M rows | 1.31 s | 50 ms |
+| 8-widget dashboard | 3.01 s | 60 ms |
+| `count(*)` over 30M rows | 1.9 s | 1.9 s |
+| 100M-row left join preview, 10k rows | 37.6 s | 0.23-0.37 s |
+| 100M-row join sum | 31.8 s | 3.0 s |
+
+Mixed real-query ladder, five minutes per level:
+
+| Users | Overall p95 | Dashboard p95 | Workbench p95 | Errors | Host load |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 6.33 s | 6.04 s | 16.8 s | 0 | 12.8 |
+| 10 | 8.58 s | 772 ms | 24.5 s | 0 | 16.6 |
+| 20 | 30.0 s | 14.1 s | 30.0 s | 135 | 29.9 |
+| 30 | 30.0 s | 30.0 s | 30.0 s | 169 | 38.3 |
+
+A 50-user capacity run reached host load 46.5 and was stopped by the guard at
+the baseline phase, with p95 at 30 s. The first bottleneck is the workbench
+full-table aggregate: a single `count(*)` over 30M rows takes about 1.9 s, so
+even five concurrent workbench queries dominate the mix. Cached dashboards and
+metrics are fast, but their TTL expiry can produce a burst of recomputation.
+
+For 50 users or more, add a read replica or more API replicas, pre-aggregate
+metrics and widgets, and add single-flight refreshing to the query caches. On
+one host of this size, 10-20 concurrent mixed real queries is the practical
+range once data reaches this volume. The summary above is the public
+reference.

@@ -2,7 +2,7 @@ import hashlib
 import json
 import time
 
-from odf.apistudio.catalog import table_column_info
+from odf.apistudio.catalog import table_column_info, visual_columns
 from odf.apistudio.compiler import compile_visual, quote_ident
 from odf.apistudio.content import validate_content
 from odf.apistudio.service import run_content
@@ -49,11 +49,21 @@ def dataset_schema(session, asset_id, published=True):
     ds = session.get(Datasource, q["datasource_id"])
     info = {c["name"]: c["type"] for c in
             table_column_info(session, ds, q["table"])}
+    join_info = {}
+    for join in q.get("joins") or []:
+        if not isinstance(join, dict) or not join.get("alias"):
+            continue
+        join_info[join["alias"]] = {
+            c["name"]: c["type"] for c in
+            table_column_info(session, ds, join.get("table"))}
     cols = []
     for item in q.get("select") or []:
-        src = item.get("column")
-        out = item.get("as") or src
-        cols.append({"name": out, "type": info.get(src, "unknown")})
+        ref = item.get("column")
+        alias, column = (ref.split(".", 1) if isinstance(ref, str)
+                         and "." in ref else (None, ref))
+        source = join_info.get(alias, info) if alias else info
+        out = item.get("as") or column
+        cols.append({"name": out, "type": source.get(column, "unknown")})
     return {"asset_id": asset_id, "columns": cols,
             "datasource_id": q["datasource_id"], "table": q["table"]}
 
@@ -96,7 +106,8 @@ def preview_dataset(session, asset_id, content=None, limit=100,
                          include_sql=True, role=role)
     result["cached"] = False
     if key is not None:
-        cache.put(key, result, ttl, int(s.preview_cache_size or 128))
+        cache.put(key, result, ttl, int(s.preview_cache_size or 128),
+                  kind="preview")
     return result
 
 
@@ -127,10 +138,10 @@ def metric_sql(session, content, extra_filters=None,
     else:
         if base_filters:
             q = {**q, "filters": [*(q.get("filters") or []), *base_filters]}
-        cols = [c["name"] for c in table_column_info(
-            session, ds, q["table"])]
+        cols, joined = visual_columns(session, ds, q)
         base_sql, base_binds = compile_visual(q, cols, {},
-                                              limit_override=0)
+                                              limit_override=0,
+                                              join_columns=joined)
     measure = content["measure"]
     agg = (measure.get("agg") or "").upper()
     col = measure.get("column")
@@ -345,7 +356,8 @@ def query_metric(session, asset_id, content=None, limit=100,
                              extra_filters, max_rows, role, result)
     result["cached"] = False
     if key is not None:
-        cache.put(key, result, ttl, int(s.metric_cache_size or 128))
+        cache.put(key, result, ttl, int(s.metric_cache_size or 128),
+                  kind="metric")
     return result
 
 

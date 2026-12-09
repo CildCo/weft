@@ -1,17 +1,22 @@
 <template>
-  <div class="page">
+  <list-page bare name="products">
     <page-header icon="collection" :title="t('menu.dataProducts')"
-                 :intro="t('product.intro')" />
-    <div class="toolbar">
+                 :intro="t('product.intro')">
+      <template #actions>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   @click="create">{{ t("product.new") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
       <el-input v-model="q" :placeholder="t('product.search')" clearable
                 style="width: 260px" @keyup.enter="search" @clear="search" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("common.refresh") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="create">
-        {{ t("product.new") }}
-      </el-button>
-    </div>
-    <el-card shadow="never">
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("common.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
+    <section-card flush>
       <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="name" :label="t('product.name')" min-width="180" />
         <el-table-column prop="key" :label="t('product.key')" min-width="220">
@@ -24,7 +29,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('product.actions')" width="260">
+        <el-table-column class-name="actions-cell" :label="t('product.actions')" width="260">
           <template #default="{ row }">
             <el-button link @click="$router.push(`/data-products/${row.id}`)">
               {{ t("product.edit") }}
@@ -38,29 +43,33 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-if="total > pageSize" class="pager"
-                     layout="total, prev, pager, next" :total="total"
-                     :page-size="pageSize" :current-page="page"
-                     @current-change="changePage" />
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
       <el-empty v-if="!loading && !rows.length"
                 :description="t('product.empty')" />
-    </el-card>
-  </div>
+    </section-card>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
+import TablePager from "../components/ui/TablePager.vue";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
+import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
 
 const router = useRouter();
 const route = useRoute();
 const rows = ref([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = 50;
+const pageSize = ref(50);
 const q = ref("");
 const loading = ref(false);
 const canEdit = canWrite();
@@ -69,7 +78,7 @@ async function load() {
   loading.value = true;
   try {
     const params = new URLSearchParams({
-      page: String(page.value), page_size: String(pageSize),
+      page: String(page.value), page_size: String(pageSize.value),
     });
     if (q.value.trim()) params.set("q", q.value.trim());
     const out = await api.get(`/data-products?${params.toString()}`);
@@ -89,6 +98,12 @@ function search() {
 
 function changePage(next) {
   page.value = next;
+  load();
+}
+
+function changePageSize(next) {
+  pageSize.value = next;
+  page.value = 1;
   load();
 }
 
@@ -132,8 +147,7 @@ onMounted(() => { if (route.query.new && canEdit) create(); });
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .spacer { flex: 1; }
-.mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .pager { margin-top: 12px; justify-content: flex-end; }
 </style>

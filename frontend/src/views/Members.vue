@@ -1,19 +1,23 @@
 <template>
-  <div class="page">
+  <list-page bare name="members">
     <page-header icon="user" :title="t('members.title')"
                  :intro="t('members.intro')" />
-    <el-card class="card" shadow="never">
-      <div class="bar">
-        <el-select v-model="projectId" style="width: 260px"
-                   @change="load">
-          <el-option v-for="p in projects" :key="p.id" :value="p.id"
-                     :label="p.name" />
-        </el-select>
-        <el-button @click="load" :loading="loading">
+    <filter-bar>
+      <el-select v-model="projectId" style="width: 260px"
+                 :aria-label="t('members.project')" @change="load">
+        <el-option v-for="p in projects" :key="p.id" :value="p.id"
+                   :label="p.name" />
+      </el-select>
+      <el-input v-model="q" :placeholder="t('members.search')"
+                clearable style="width: 220px" />
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
           {{ t("users.refresh") }}
         </el-button>
-      </div>
-      <el-table :data="members" size="small" v-loading="loading">
+      </template>
+    </filter-bar>
+    <section-card flush>
+      <el-table :data="memberItems" size="small" v-loading="loading">
         <el-table-column :label="t('users.user')" min-width="220">
           <template #default="{ row }">
             <span class="entity-cell">
@@ -27,7 +31,7 @@
         </el-table-column>
         <el-table-column prop="role" :label="t('users.projectRole')"
                          width="140" />
-        <el-table-column :label="t('users.actions')" width="110">
+        <el-table-column class-name="actions-cell" :label="t('users.actions')" width="110">
           <template #default="{ row }">
             <el-button link type="danger"
                        :disabled="row.user_id === meId"
@@ -38,9 +42,12 @@
           </template>
         </el-table-column>
       </el-table>
-      <empty-state v-if="!loading && !members.length"
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
+      <empty-state v-if="!loading && !memberItems.length"
                    :title="t('users.emptyMembers')" :image-size="60" />
-    </el-card>
+    </section-card>
 
     <el-card class="card add-card" shadow="never">
       <h4>{{ t("members.addTitle") }}</h4>
@@ -55,7 +62,8 @@
           {{ found.member ? t("members.already")
              : (found.active ? t("members.found") : t("members.inactive")) }}
         </el-tag>
-        <el-select v-model="role" style="width: 140px">
+        <el-select v-model="role" style="width: 140px"
+                   :aria-label="t('users.projectRole')">
           <el-option value="viewer" label="viewer" />
           <el-option value="editor" label="editor" />
           <el-option value="approver" label="approver" />
@@ -67,10 +75,11 @@
         </el-button>
       </div>
     </el-card>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
 import { onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg, getProject } from "../api";
@@ -78,11 +87,28 @@ import { t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
 const projects = ref([]);
 const projectId = ref(getProject());
-const members = ref([]);
-const loading = ref(false);
+const q = ref("");
+const memberList = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim() }),
+  fetcher: ({ page, page_size, q: needle }) =>
+    api.get(`/projects/${projectId.value}/members?page=${page}` +
+            `&page_size=${page_size}` +
+            (needle ? `&q=${encodeURIComponent(needle)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: memberItems, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize, schedule,
+} = memberList;
 const username = ref("");
 const found = ref(null);
 const role = ref("viewer");
@@ -99,17 +125,12 @@ async function loadProjects() {
   }
 }
 
-async function load() {
+function load() {
   if (!projectId.value) return;
-  loading.value = true;
-  try {
-    members.value = await api.get(`/projects/${projectId.value}/members`);
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+  return loadPage(true);
 }
+
+watch(q, () => schedule(true));
 
 async function lookup() {
   const name = username.value.trim();
@@ -184,7 +205,7 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 .add-card { margin-top: 16px; }
-.add-card h4 { margin: 0 0 12px; font-size: 14px; }
+.add-card h4 { margin: 0 0 12px; font-size: var(--text-sm); }
 .add-row {
   display: flex;
   align-items: center;
@@ -196,5 +217,5 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
 }
-.card { border-radius: 12px; border: 1px solid #e5e7eb; }
+.card { border-radius: var(--radius-lg); border: 1px solid var(--odf-rule-soft); }
 </style>

@@ -3,7 +3,7 @@ import httpx
 PROJECTS = ["retail", "wholesale", "logistics", "finance", "marketing",
             "support", "data_lab", "sandbox", "ops", "archive"]
 USERS = [("viewer", "ViewerPassw0rd!"), ("editor", "EditorPassw0rd!"),
-         ("approver", "ApproverPassw0rd!"), ("admin", "AdminPassw0rd!"),
+         ("approver", "ApproverPassw0rd!"), ("admin", "BenchPassw0rd!"),
          ("auditor", "AuditorPassw0rd!")]
 
 

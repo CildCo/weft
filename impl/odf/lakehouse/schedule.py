@@ -65,6 +65,10 @@ def upsert(session, project_id, datasource_id, schema_name, table_name,
     schema = schema_name or _schema(ds, "")
     if not schema:
         raise ValueError("schema is required")
+    import re
+    match = re.match(r"^odf_p(\d+)$", schema, re.IGNORECASE)
+    if match and int(match.group(1)) != int(project_id):
+        raise ValueError("schema belongs to another project")
     table = table_name or ""
     row = (session.query(LakehouseMaintenance)
            .filter_by(project_id=project_id, datasource_id=datasource_id,

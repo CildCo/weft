@@ -7,8 +7,9 @@
     <template v-else>
       <el-form label-width="96px" size="small">
         <el-form-item :label="t('report.cron')">
-          <el-input v-model="cron" :placeholder="t('report.cronPlaceholder')" />
-          <div class="hint">{{ t("report.cronHint") }}</div>
+          <div style="width: 100%">
+            <cron-builder v-model="cron" />
+          </div>
         </el-form-item>
         <el-form-item :label="t('report.enabled')">
           <el-switch v-model="enabled" />
@@ -73,6 +74,7 @@ import { ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../../api";
 import { fmtDate, t } from "../../i18n";
+import CronBuilder from "../../components/CronBuilder.vue";
 
 const props = defineProps({
   modelValue: Boolean,
@@ -169,8 +171,7 @@ watch(() => props.modelValue, (open) => {
 </script>
 
 <style scoped>
-.hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
 .actions { display: flex; gap: 8px; }
-h4 { margin: 16px 0 8px; font-size: 13px; }
-.muted { color: #6b7280; }
+h4 { margin: 16px 0 8px; font-size: var(--text-sm); }
+.muted { color: var(--odf-muted); }
 </style>

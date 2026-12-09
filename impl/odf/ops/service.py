@@ -58,12 +58,21 @@ def _job_dict(session, job):
             **_target(session, job)}
 
 
-def list_jobs(session, project_id, status=None, limit=50):
-    q = _job_query(session, project_id)
+def list_jobs(session, project_id, status=None, limit=50, page=None,
+              page_size=20):
+    from odf.services.pagination import envelope, limits
+    query = _job_query(session, project_id)
     if status:
-        q = q.filter(Job.status == status)
-    return [_job_dict(session, j) for j in
-            q.order_by(Job.id.desc()).limit(_limit(limit, 200)).all()]
+        query = query.filter(Job.status == status)
+    ordered = query.order_by(Job.id.desc())
+    if page is None:
+        return [_job_dict(session, j) for j in
+                ordered.limit(_limit(limit, 200)).all()]
+    page, page_size = limits(page, page_size, 200)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope([_job_dict(session, j) for j in rows],
+                    total, page, page_size)
 
 
 def retry_job(session, project_id, job_id, actor):
@@ -121,18 +130,30 @@ def summary(session, project_id):
             "recent_failures": failures}
 
 
-def list_alerts(session, project_id, status=None, severity=None):
-    q = session.query(Alert).filter_by(project_id=project_id)
+def list_alerts(session, project_id, status=None, severity=None,
+                page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
+    query = session.query(Alert).filter_by(project_id=project_id)
     if status:
-        q = q.filter_by(status=status)
+        query = query.filter_by(status=status)
     if severity:
-        q = q.filter_by(severity=severity)
-    return [{"id": a.id, "severity": a.severity, "title": a.title,
-             "status": a.status, "detail": a.detail_json,
-             "created_at": _iso(a.created_at),
-             "acked_at": _iso(a.acked_at),
-             "closed_at": _iso(a.closed_at)} for a in
-            q.order_by(Alert.id.desc()).limit(200).all()]
+        query = query.filter_by(severity=severity)
+    ordered = query.order_by(Alert.id.desc())
+    if page is None:
+        rows = ordered.limit(200).all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    out = [{"id": a.id, "severity": a.severity, "title": a.title,
+            "status": a.status, "detail": a.detail_json,
+            "created_at": _iso(a.created_at),
+            "acked_at": _iso(a.acked_at),
+            "closed_at": _iso(a.closed_at)} for a in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def _alert(session, project_id, alert_id):
@@ -175,21 +196,29 @@ def timeline(session, project_id, limit=50):
     return items[:n]
 
 
-def search_audit(session, actor=None, action=None, q=None, limit=100):
+def search_audit(session, actor=None, action=None, q=None, limit=100,
+                 page=None, page_size=50):
     from odf.services.audit import list_audit
-    return list_audit(session, limit, actor, action, q)
+    return list_audit(session, limit, actor, action, q, page, page_size)
 
 
 def dead_letters(session, project_id, asset_type=None, since=None,
-                 limit=100):
-    q = _job_query(session, project_id).filter(Job.status == "failed")
+                 limit=100, page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
+    query = _job_query(session, project_id).filter(Job.status == "failed")
     if asset_type:
-        q = q.filter(Job.asset_type == asset_type)
+        query = query.filter(Job.asset_type == asset_type)
     if since is not None:
-        q = q.filter(Job.finished_at >= since)
-    return [_job_dict(session, j) for j in
-            q.order_by(Job.finished_at.desc(), Job.id.desc())
-            .limit(_limit(limit, 500)).all()]
+        query = query.filter(Job.finished_at >= since)
+    ordered = query.order_by(Job.finished_at.desc(), Job.id.desc())
+    if page is None:
+        return [_job_dict(session, j) for j in
+                ordered.limit(_limit(limit, 500)).all()]
+    page, page_size = limits(page, page_size, 200)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope([_job_dict(session, j) for j in rows],
+                    total, page, page_size)
 
 
 def replay_jobs(session, project_id, job_ids, actor):

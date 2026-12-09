@@ -40,6 +40,32 @@ export function interpolate(text, params, {
   });
 }
 
+export function evaluateBinding(text, params, components = {}) {
+  const raw = typeof text === "string" ? text : "";
+  const context = { params: params || {}, components: components || {} };
+  const tokens = [];
+  const pattern = new RegExp(TOKEN.source, "g");
+  let match = pattern.exec(raw);
+  while (match) {
+    const path = match[1];
+    const value = resolvePath(context, path);
+    tokens.push({
+      raw: match[0],
+      path,
+      value,
+      display: display(value),
+      ok: value !== undefined,
+    });
+    match = pattern.exec(raw);
+  }
+  return {
+    isBinding: tokens.length > 0,
+    tokens,
+    missing: tokens.filter((token) => !token.ok),
+    result: interpolate(raw, params, { components, keepMissing: false }),
+  };
+}
+
 function same(a, b) {
   return display(a) === display(b);
 }

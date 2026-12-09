@@ -5,7 +5,7 @@
     <el-divider />
 
     <template v-if="node.data.kind === 'source'">
-      <el-form label-width="70px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item :label="t('nconf.datasource')">
           <el-select v-model="cfg.datasource_id" style="width: 100%"
                      @change="loadTables(true)">
@@ -18,8 +18,8 @@
                     @input="$emit('update')" />
           <el-select v-else v-model="cfg.table" filterable style="width: 100%"
                      @change="onTable">
-            <el-option v-for="t in tables" :key="t.table"
-                       :value="t.table" :label="`${t.schema}.${t.table}`" />
+            <el-option v-for="t in tableChoices" :key="t.value"
+                       :value="t.value" :label="t.label" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="!isKafka" :label="t('nconf.primaryKey')">
@@ -101,7 +101,7 @@
     </template>
 
     <template v-else-if="node.data.kind === 'join'">
-      <el-form label-width="70px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item :label="t('nconf.joinType')">
           <el-select v-model="cfg.how" style="width: 100%">
             <el-option value="inner" label="inner" />
@@ -160,7 +160,7 @@
     <template v-else-if="node.data.kind === 'dedupe'">
       <el-select v-model="cfg.keys" multiple filterable allow-create
                  :placeholder="t('nconf.dedupeKeys')" style="width: 100%" />
-      <el-form label-width="70px" size="small" style="margin-top: 8px">
+      <el-form label-width="96px" size="small" style="margin-top: 8px">
         <el-form-item :label="t('nconf.keep')">
           <el-select v-model="cfg.keep" style="width: 100%">
             <el-option value="first" label="first" />
@@ -193,7 +193,7 @@
                  @click="cfg.rules.push({ column: '', op: '>', value: '' })">
         {{ t("nconf.addRule") }}
       </el-button>
-      <el-form label-width="70px" size="small" style="margin-top: 8px">
+      <el-form label-width="96px" size="small" style="margin-top: 8px">
         <el-form-item :label="t('nconf.onFail')">
           <el-select v-model="cfg.on_fail" style="width: 100%">
             <el-option value="fail" label="fail" />
@@ -204,20 +204,15 @@
     </template>
 
     <template v-else-if="node.data.kind === 'spark'">
-      <el-form label-width="70px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item :label="t('nconf.jobName')">
           <el-input v-model="cfg.name" :placeholder="t('nconf.jobNamePlaceholder')"
                     @change="$emit('update')" />
         </el-form-item>
-        <el-form-item :label="t('nconf.image')">
-          <el-input v-model="cfg.image" placeholder="apache/spark:3.5.1"
-                    @change="$emit('update')" />
-        </el-form-item>
-        <el-form-item :label="t('nconf.mainApp')">
-          <el-input v-model="cfg.main_application_file"
-                    placeholder="local:///opt/spark/work-dir/job.py"
-                    @change="$emit('update')" />
-        </el-form-item>
+      </el-form>
+      <spark-config-fields :key="node.id" :model-value="cfg" compact
+                           min-height="180px" @update="$emit('update')" />
+      <el-form label-width="96px" size="small" class="spark-tail">
         <el-form-item :label="t('nconf.targetTable')">
           <el-input v-model="cfg.target_table" placeholder="demo.events"
                     @change="$emit('update')" />
@@ -229,7 +224,7 @@
     </template>
 
     <template v-else-if="node.data.kind === 'flink_sql'">
-      <el-form label-width="70px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item label="SQL">
           <sql-editor v-model="cfg.statement" class="node-sql"
                       @update:model-value="$emit('update')" />
@@ -251,7 +246,7 @@
     </template>
 
     <template v-else-if="node.data.kind === 'sink'">
-      <el-form label-width="70px" size="small">
+      <el-form label-width="96px" size="small">
         <el-form-item :label="t('nconf.datasource')">
           <el-select v-model="cfg.datasource_id" style="width: 100%"
                      @change="loadTables(true)">
@@ -264,9 +259,12 @@
                     @input="$emit('update')" />
           <el-select v-else v-model="cfg.table" filterable style="width: 100%"
                      @change="onTable">
-            <el-option v-for="t in tables" :key="t.table"
-                       :value="t.table" :label="`${t.schema}.${t.table}`" />
+            <el-option v-for="t in tableChoices" :key="t.value"
+                       :value="t.value" :label="t.label" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="isTrino" :label="t('nconf.create')">
+          <el-switch v-model="cfg.create" @change="$emit('update')" />
         </el-form-item>
         <el-form-item v-if="!isKafka" :label="t('nconf.mode')">
           <el-select v-model="cfg.mode" style="width: 100%">
@@ -290,7 +288,7 @@
     </template>
 
     <el-divider />
-    <el-form label-width="70px" size="small">
+    <el-form label-width="96px" size="small">
       <el-form-item :label="t('nconf.onError')">
         <el-select v-model="cfg.on_error" clearable style="width: 100%">
           <el-option value="fail" label="fail" />
@@ -307,6 +305,7 @@
 import { computed, ref, watch } from "vue";
 import { api } from "../../api";
 import { t } from "../../i18n";
+import SparkConfigFields from "../../components/engine/SparkConfigFields.vue";
 
 const props = defineProps({
   node: { type: Object, default: null },
@@ -322,9 +321,30 @@ const isKafka = computed(() => {
     (d) => d.id === cfg.value.datasource_id);
   return found ? found.kind === "kafka" : false;
 });
+const isTrino = computed(() => {
+  const found = props.datasources.find(
+    (d) => d.id === cfg.value.datasource_id);
+  return found ? found.kind === "trino" : false;
+});
 const tables = ref([]);
 const columns = ref([]);
 const cfg = ref({});
+
+function tableValue(table) {
+  return table.schema ? `${table.schema}.${table.table}` : table.table;
+}
+
+const tableChoices = computed(() => {
+  const list = tables.value.map((table) => ({
+    value: tableValue(table),
+    label: tableValue(table),
+    columns: table.columns || [],
+  }));
+  if (cfg.value.table && !list.some((item) => item.value === cfg.value.table)) {
+    list.unshift({ value: cfg.value.table, label: cfg.value.table, columns: [] });
+  }
+  return list;
+});
 
 function reset() {
   if (!props.node) {
@@ -366,10 +386,16 @@ function reset() {
     c.on_fail = c.on_fail || "fail";
   }
   if (kind === "spark") {
-    if (c.image === undefined) c.image = "apache/spark:3.5.1";
-    if (c.main_application_file === undefined) {
-      c.main_application_file = "local:///opt/spark/work-dir/job.py";
+    if (c.language === undefined) {
+      c.language = c.main_application_file ? "jar" : "sql";
     }
+    if (c.code === undefined) c.code = "";
+    if (c.image === undefined) c.image = "";
+    if (c.driver_cores === undefined) c.driver_cores = 1;
+    if (c.driver_memory === undefined) c.driver_memory = "1g";
+    if (c.executor_cores === undefined) c.executor_cores = 1;
+    if (c.executor_instances === undefined) c.executor_instances = 1;
+    if (c.executor_memory === undefined) c.executor_memory = "1g";
     if (c.wait === undefined) c.wait = true;
   }
   if (kind === "flink_sql") {
@@ -400,15 +426,16 @@ async function loadTables(clear = true) {
   if (cfg.value.datasource_id !== datasourceId) return;
   tables.value = rows;
   if (!clear) {
-    const t = tables.value.find((x) => x.table === cfg.value.table);
-    columns.value = t ? t.columns || [] : [];
+    const found = tableChoices.value.find(
+      (item) => item.value === cfg.value.table);
+    columns.value = found ? found.columns : [];
   }
   emit("update");
 }
 
 function onTable(name) {
-  const t = tables.value.find((x) => x.table === name);
-  columns.value = t ? t.columns || [] : [];
+  const found = tableChoices.value.find((item) => item.value === name);
+  columns.value = found ? found.columns : [];
   emit("update");
 }
 </script>
@@ -418,8 +445,9 @@ function onTable(name) {
   display: block;
   width: 100%;
   min-height: 180px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--odf-rule-soft);
 }
 .config { padding: 12px; }
 .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+.spark-tail { margin-top: 8px; }
 </style>

@@ -20,13 +20,26 @@ def propose(session, project_id: int, actor: str, action: str, target: int,
 
 
 def list_changes(session, status: str | None = None,
-                 project_id: int | None = None):
-    q = session.query(ChangeRequest)
+                 project_id: int | None = None, page: int | None = None,
+                 page_size: int = 20, q: str | None = None):
+    from sqlalchemy import or_
+    from odf.services.pagination import envelope, limits
+    query = session.query(ChangeRequest)
     if status:
-        q = q.filter_by(status=status)
+        query = query.filter_by(status=status)
     if project_id is not None:
-        q = q.filter_by(project_id=project_id)
-    return q.order_by(ChangeRequest.id.desc()).limit(200).all()
+        query = query.filter_by(project_id=project_id)
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter(or_(ChangeRequest.action.ilike(like),
+                                 ChangeRequest.target.ilike(like)))
+    ordered = query.order_by(ChangeRequest.id.desc())
+    if page is None:
+        return ordered.limit(200).all()
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope(rows, total, page, page_size)
 
 
 def apply(session, change_id: int, approval_token: str) -> ChangeRequest:

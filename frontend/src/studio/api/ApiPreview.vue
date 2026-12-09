@@ -74,11 +74,11 @@ defineExpose({ run });
 <style scoped>
 .preview { padding: 10px; }
 .head { display: flex; justify-content: space-between; align-items: center;
-        font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+        font-weight: 600; font-size: var(--text-sm); margin-bottom: 8px; }
 .prow { display: grid; grid-template-columns: 120px 1fr; gap: 6px;
-        align-items: center; margin-bottom: 6px; font-size: 12px; }
+        align-items: center; margin-bottom: 6px; font-size: var(--text-xs); }
 .meta { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
-.err { color: #dc2626; font-size: 12px; }
-.sql { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px;
-       font-size: 11px; overflow: auto; max-height: 100px; }
+.err { color: var(--odf-red); font-size: var(--text-xs); }
+.sql { background: var(--odf-ink); color: var(--odf-rule-soft); padding: 8px; border-radius: 6px;
+       font-size: var(--text-xs); overflow: auto; max-height: 100px; }
 </style>

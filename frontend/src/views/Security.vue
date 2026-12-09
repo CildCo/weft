@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <page-shell archetype="detail" name="security">
     <page-header icon="security" :title="t('menu.security')"
                  :intro="t('sec.intro')" />
     <div class="toolbar">
@@ -11,7 +11,7 @@
 
     <el-card shadow="never" class="card">
       <template #header><span>{{ t("sec.changePassword") }}</span></template>
-      <el-form label-width="100px" style="max-width: 520px">
+      <el-form label-width="96px" style="max-width: 520px">
         <el-form-item :label="t('sec.currentPassword')">
           <el-input v-model="oldPassword" type="password" show-password />
         </el-form-item>
@@ -56,10 +56,11 @@
         </el-button>
       </div>
     </el-card>
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, errMsg, setToken } from "../api";
@@ -153,12 +154,9 @@ onMounted(load);
 </script>
 
 <style scoped>
-.toolbar { display: flex; align-items: center; gap: 10px;
-           margin-bottom: 12px; }
-.title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.title { font-size: var(--text-md); font-weight: 700; color: var(--odf-ink); }
 .spacer { flex: 1; }
 .card { margin-bottom: 14px; }
-.hint { color: #6b7280; font-size: 12px; }
 .setup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
          margin-top: 10px; }
 .mono { font-family: ui-monospace, monospace; }

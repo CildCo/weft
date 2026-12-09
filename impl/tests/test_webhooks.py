@@ -122,7 +122,7 @@ def test_webhook_routes(monkeypatch):
     assert r.status_code == 200
     wid = r.json()["id"]
     assert "secret" in r.json()
-    listed = c.get("/api/v1/webhooks", headers=h).json()
+    listed = c.get("/api/v1/webhooks", headers=h).json()["items"]
     assert listed and "secret" not in listed[0]
     assert c.post(f"/api/v1/webhooks/{wid}/test",
                   headers=h).status_code == 200

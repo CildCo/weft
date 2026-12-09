@@ -31,14 +31,28 @@ class RuleUpdateIn(BaseModel):
 
 
 @router.get("/quality/rules")
-def rules(page: int = 1, page_size: int = 50,
+def rules(page: int = 1, page_size: int = 50, q: str | None = None,
+          dataset_id: int | None = None,
           s: Session = Depends(get_session),
           claims: dict = Depends(require_user)):
     from odf.services.pagination import envelope, limits
     page, page_size = limits(page, page_size)
     rows = rule_summaries(s, claims["project_id"])
+    if q:
+        needle = q.lower()
+        rows = [r for r in rows if needle in (r.get("name") or "").lower()]
+    if dataset_id is not None:
+        rows = [r for r in rows if r.get("dataset_id") == dataset_id]
+    failing = sum(1 for row in rows if row.get("last_status")
+                  and row["last_status"] != "pass")
+    rates = [row["pass_rate"] for row in rows
+             if isinstance(row.get("pass_rate"), (int, float))]
+    avg = round(sum(rates) / len(rates)) if rates else None
     start = (page - 1) * page_size
-    return envelope(rows[start:start + page_size], len(rows), page, page_size)
+    body = envelope(rows[start:start + page_size], len(rows),
+                    page, page_size)
+    body["stats"] = {"total": len(rows), "failing": failing, "avg": avg}
+    return body
 
 
 @router.post("/quality/rules")
@@ -133,11 +147,18 @@ def run(rule_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/quality/rules/{rule_id}/results")
-def results(rule_id: int, s: Session = Depends(get_session),
+def results(rule_id: int, page: int = 1, page_size: int = 20,
+            s: Session = Depends(get_session),
             claims: dict = Depends(require_user)):
     try:
-        rows = list_results(s, rule_id, claims["project_id"])
+        out = list_results(s, rule_id, claims["project_id"],
+                           page, page_size)
     except ValueError as e:
         raise HTTPException(404, str(e))
+    if isinstance(out, dict):
+        out["items"] = [{"id": r.id, "status": r.status,
+                         "detail": r.detail_json,
+                         "at": r.at.isoformat()} for r in out["items"]]
+        return out
     return [{"id": r.id, "status": r.status, "detail": r.detail_json,
-             "at": r.at.isoformat()} for r in rows]
+             "at": r.at.isoformat()} for r in out]

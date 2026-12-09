@@ -88,37 +88,37 @@ function download() {
 
 <style scoped>
 .log-viewer {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--odf-rule-soft);
   border-radius: 8px;
   overflow: hidden;
-  background: #0f172a;
+  background: var(--odf-ink);
 }
 .log-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  background: #fff;
-  border-bottom: 1px solid #eef2f6;
+  background: var(--odf-surface);
+  border-bottom: 1px solid var(--odf-rule-soft);
 }
 .log-lines {
   max-height: 340px;
   overflow: auto;
   padding: 8px 10px;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
-.log-line { display: flex; gap: 8px; color: #cbd5e1; }
+.log-line { display: flex; gap: 8px; color: var(--odf-rule); }
 .log-text { white-space: pre-wrap; word-break: break-all; }
 .log-level {
   flex: none;
   font-weight: 700;
-  color: #94a3b8;
+  color: var(--odf-muted);
 }
 .log-level.error { color: #f87171; }
 .log-level.warn { color: #fbbf24; }
 .log-level.info { color: #60a5fa; }
-.log-level.debug { color: #94a3b8; }
+.log-level.debug { color: var(--odf-muted); }
 .spacer { flex: 1; }
 </style>

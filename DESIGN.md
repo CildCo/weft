@@ -1,6 +1,6 @@
 ---
 name: Weft Console
-description: "A flat-precision operations ledger for data work: near-white paper, ink, one cobalt accent, 1px rules, square corners, dense tabular layouts."
+description: "A flat-precision operations ledger for data work: near-white paper, ink, one cobalt accent, 1px rules, a square shell with restrained 6-12px controls, dense tabular layouts."
 colors:
   paper: "#fbfbfc"
   surface: "#ffffff"
@@ -43,13 +43,13 @@ typography:
     letterSpacing: "-0.015em"
   body:
     fontFamily: "Archivo, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
-    fontSize: "13px"
+    fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "normal"
   label:
     fontFamily: "Archivo, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
-    fontSize: "10px"
+    fontSize: "12px"
     fontWeight: 500
     lineHeight: 1.4
     letterSpacing: "0.045em"
@@ -61,6 +61,9 @@ typography:
     letterSpacing: "normal"
 rounded:
   none: "0px"
+  sm: "6px"
+  md: "8px"
+  lg: "12px"
   dot: "50%"
 spacing:
   "2xs": "2px"
@@ -78,7 +81,7 @@ components:
   button-primary:
     backgroundColor: "{colors.cobalt}"
     textColor: "{colors.surface}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.sm}"
     height: "32px"
     padding: "0 12px"
   button-primary-hover:
@@ -92,7 +95,7 @@ components:
   button-default:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.sm}"
     height: "32px"
     padding: "0 12px"
   button-default-hover:
@@ -108,7 +111,7 @@ components:
   input:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.sm}"
     height: "32px"
     padding: "0 11px"
   input-focus:
@@ -118,18 +121,18 @@ components:
   card:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.md}"
     padding: "14px"
   tag:
     backgroundColor: "transparent"
     textColor: "{colors.muted}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.sm}"
     height: "19px"
     padding: "1px 6px"
   nav-item-active:
     backgroundColor: "{colors.cobalt-wash}"
     textColor: "{colors.cobalt}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.sm}"
     height: "30px"
     padding: "0 18px"
   table-header:
@@ -146,7 +149,7 @@ components:
   dialog:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.lg}"
     padding: "20px"
 ---
 
@@ -291,7 +294,7 @@ The form language is square, ruled, and planar. The default radius is `0px` for 
 
 Borders are 1px. Structural borders use Rule; internal dividers use Rule Soft. The 2px cobalt spine is the only line that is both colored and structural. The dashboard ledger uses a 1px rule background with 1px gaps, so the rules themselves create the cell division. A 1px dashed Rule Soft line is used for the column-lineage separator; that is the single dashed exception.
 
-A few scoped views still declare 6px, 8px, 10px, or 12px radii. Global overrides force the visible surfaces back to 0, and those declarations are not tokens. Do not reintroduce them on new surfaces.
+Several legacy scoped views still declare 6px, 8px, 10px, or 12px radii. Global overrides force the visible surfaces back to 0, and those declarations are not tokens. Do not reintroduce them on new surfaces.
 
 ### Named Rules
 **The Square-Corner Rule.** Radius is `0` everywhere except circular status dots. If an Element Plus primitive defaults to a radius, the global override owns it; do not patch it locally with a new value.
@@ -371,11 +374,11 @@ Dialogs, drawers, message boxes, and messages are square, 1px Rule, Surface whit
 
 ### Don't:
 - **Don't** add a resting shadow to cards, panels, tables, stat cells, or studio panes. The only elevation shadow is the overlay `0 8px 22px rgba(17, 24, 39, 0.12)`.
-- **Don't** introduce a radius other than 0; scoped 6/8/10/12px declarations are neutralized by global overrides and must not become new tokens.
+- **Don't** introduce a radius other than 0; legacy scoped 6/8/10/12px declarations are neutralized by global overrides and must not become new tokens.
 - **Don't** use monospace for prose, headings, navigation labels, or button text.
 - **Don't** add a second accent, a gradient, an icon-card grid, a floating rounded panel, or a hero-metric strip. The flat ledger is the alternative.
 - **Don't** use status color alone, and don't promote green/amber/red to decorative brand roles.
 - **Don't** let tenant branding bypass the contrast clamp or override radii, shadows, and rules.
-- **Don't** promote the Ops summary cards' 3px hue-coded left borders (`#3b82f6`, `#ef4444`, `#f59e0b`) into the system; that is drift from the system, and status belongs to the dot/tag tokens.
+- **Don't** promote the Ops summary cards' 3px hue-coded left borders (`#3b82f6`, `#ef4444`, `#f59e0b`) into the system; that is legacy drift, and status belongs to the dot/tag tokens.
 - **Don't** inflate builder type to 16px or add a separate mobile card shell to solve density or responsiveness.
 - **Don't** apply positive letter-spacing to Chinese headings; reserve tracking for uppercase Latin micro labels.

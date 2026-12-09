@@ -13,3 +13,10 @@ def limits(page=1, page_size=50, max_size=200):
     except (TypeError, ValueError):
         page_size = 50
     return page, page_size
+
+
+def page_query(query, page=1, page_size=50, max_size=200):
+    page, page_size = limits(page, page_size, max_size)
+    total = query.order_by(None).count()
+    rows = query.offset((page - 1) * page_size).limit(page_size).all()
+    return rows, total, page, page_size

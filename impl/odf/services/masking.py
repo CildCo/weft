@@ -107,26 +107,38 @@ def datasource_has_policies(session, datasource_id) -> bool:
 
 
 def output_source_map(content) -> dict:
+    query = content.get("query") or {}
+    tables = {None: query.get("table")}
+    for join in query.get("joins") or []:
+        if isinstance(join, dict) and join.get("alias"):
+            tables[join["alias"]] = join.get("table")
     out = {}
-    for item in (content.get("query") or {}).get("select") or []:
-        if isinstance(item, dict) and item.get("column"):
-            out[item.get("as") or item["column"]] = item["column"]
+    for item in query.get("select") or []:
+        ref = item.get("column") if isinstance(item, dict) else None
+        if not isinstance(ref, str):
+            continue
+        alias, column = (ref.split(".", 1) if "." in ref else (None, ref))
+        table = tables.get(alias, tables.get(None))
+        if table:
+            out[item.get("as") or column] = (table, column)
     return out
 
 
-def _target(session, content):
-    q = content.get("query") or {}
-    ds = session.get(Datasource, q.get("datasource_id"))
-    table = q.get("table")
-    if not ds or not table:
-        return None, "", table or ""
+def _table_info(session, ds, table):
     name = table.split(".")[-1]
     schema = table.split(".", 1)[0] if "." in table else ""
     row = (session.query(Dataset)
            .filter_by(datasource_id=ds.id, table_name=name).first())
     if row:
         schema = row.schema_name or ""
-    return ds, schema, name
+    return schema, name
+
+
+def _masks_for(session, ds, table, role, cache):
+    if table not in cache:
+        schema, name = _table_info(session, ds, table)
+        cache[table] = masks_for_target(session, ds.id, schema, name, role)
+    return cache[table]
 
 
 def masks_for_target(session, datasource_id, schema, table, role):
@@ -164,42 +176,54 @@ def mask_value(value, mask_type):
 
 
 def apply_masks(session, content, rows, role):
-    ds, schema, table = _target(session, content)
+    q = content.get("query") or {}
+    ds = session.get(Datasource, q.get("datasource_id"))
     if not ds:
         return rows
-    masks = masks_for_target(session, ds.id, schema, table, role)
-    if not masks:
-        return rows
     mapping = output_source_map(content)
+    cache = {}
     out = []
     for row in rows:
         item = dict(row)
-        for output, source in mapping.items():
-            if source in masks and output in item:
-                item[output] = mask_value(item[output], masks[source])
+        for output, (table, column) in mapping.items():
+            masks = _masks_for(session, ds, table, role, cache)
+            if column in masks and output in item:
+                item[output] = mask_value(item[output], masks[column])
         out.append(item)
     return out
 
 
 def apply_metric_masks(session, ds_content, rows, dims, measure_alias,
                        measure_source, role):
-    ds, schema, table = _target(session, ds_content)
+    q = ds_content.get("query") or {}
+    ds = session.get(Datasource, q.get("datasource_id"))
     if not ds:
         return rows
-    masks = masks_for_target(session, ds.id, schema, table, role)
-    if not masks:
-        return rows
     mapping = output_source_map(ds_content)
+    cache = {}
+    base_table = q.get("table")
     out = []
     for row in rows:
         item = dict(row)
         for dim in dims:
-            source = mapping.get(dim)
-            if source in masks and dim in item:
-                item[dim] = mask_value(item[dim], masks[source])
-        physical = mapping.get(measure_source, measure_source)
-        if measure_alias and physical in masks:
-            item[measure_alias] = mask_value(item[measure_alias],
-                                             masks[physical])
+            entry = mapping.get(dim)
+            if not entry:
+                continue
+            table, column = entry
+            masks = _masks_for(session, ds, table, role, cache)
+            if column in masks and dim in item:
+                item[dim] = mask_value(item[dim], masks[column])
+        entry = mapping.get(measure_source)
+        if entry:
+            table, column = entry
+            masks = _masks_for(session, ds, table, role, cache)
+            if measure_alias and column in masks:
+                item[measure_alias] = mask_value(item[measure_alias],
+                                                 masks[column])
+        elif measure_alias and base_table:
+            masks = _masks_for(session, ds, base_table, role, cache)
+            if measure_source in masks:
+                item[measure_alias] = mask_value(item[measure_alias],
+                                                 masks[measure_source])
         out.append(item)
     return out

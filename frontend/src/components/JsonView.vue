@@ -34,9 +34,9 @@ async function copy() {
 
 <style scoped>
 .json-view {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--odf-rule-soft);
   border-radius: 8px;
-  background: #fbfcfe;
+  background: var(--odf-canvas);
   overflow: hidden;
 }
 .json-toolbar {
@@ -44,8 +44,8 @@ async function copy() {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid #eef2f6;
-  background: #fff;
+  border-bottom: 1px solid var(--odf-rule-soft);
+  background: var(--odf-surface);
 }
 .json-body {
   max-height: 360px;

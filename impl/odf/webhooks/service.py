@@ -115,11 +115,21 @@ def create_subscription(session, project_id, name, url, events, enabled,
     return _sub_dict(s, raw_secret)
 
 
-def list_subscriptions(session, project_id):
-    return [_sub_dict(s) for s in
-            session.query(WebhookSubscription)
-            .filter_by(project_id=project_id)
-            .order_by(WebhookSubscription.id.desc()).all()]
+def list_subscriptions(session, project_id, page=None, page_size=20, q=None):
+    from sqlalchemy import or_
+    from odf.services.pagination import envelope, limits
+    query = session.query(WebhookSubscription).filter_by(project_id=project_id)
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter(or_(WebhookSubscription.name.ilike(like),
+                                 WebhookSubscription.url.ilike(like)))
+    ordered = query.order_by(WebhookSubscription.id.desc())
+    if page is None:
+        return [_sub_dict(s) for s in ordered.all()]
+    page, page_size = limits(page, page_size)
+    total = query.order_by(None).count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return envelope([_sub_dict(s) for s in rows], total, page, page_size)
 
 
 def update_subscription(session, project_id, sub_id, fields, actor):
@@ -197,15 +207,25 @@ def queue_test(session, project_id, sub_id, actor):
     return {"queued": True}
 
 
-def list_deliveries(session, project_id, sub_id):
+def list_deliveries(session, project_id, sub_id, page=None, page_size=20):
+    from odf.services.pagination import envelope, limits
     _subscription(session, project_id, sub_id)
-    return [{"id": d.id, "event": d.event, "status": d.status,
-             "attempts": d.attempts, "response_status": d.response_status,
-             "error": d.error, "created_at": d.created_at,
-             "delivered_at": d.delivered_at}
-            for d in (session.query(WebhookDelivery)
-                      .filter_by(subscription_id=sub_id)
-                      .order_by(WebhookDelivery.id.desc()).limit(100).all())]
+    query = session.query(WebhookDelivery).filter_by(subscription_id=sub_id)
+    ordered = query.order_by(WebhookDelivery.id.desc())
+    if page is None:
+        rows = ordered.limit(100).all()
+        total = None
+    else:
+        page, page_size = limits(page, page_size)
+        total = query.order_by(None).count()
+        rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    out = [{"id": d.id, "event": d.event, "status": d.status,
+            "attempts": d.attempts, "response_status": d.response_status,
+            "error": d.error, "created_at": d.created_at,
+            "delivered_at": d.delivered_at} for d in rows]
+    if total is None:
+        return out
+    return envelope(out, total, page, page_size)
 
 
 def _sign(secret, body):

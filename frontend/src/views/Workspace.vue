@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <page-shell archetype="detail" name="workspace">
     <page-header icon="workspace" :title="t('menu.workspace')"
                  :intro="t('settings.intro')" />
     <div class="toolbar">
@@ -11,7 +11,7 @@
     </div>
 
     <el-card shadow="never">
-      <el-form label-width="110px" style="max-width: 680px">
+      <el-form label-width="96px" style="max-width: 680px">
         <el-form-item :label="t('common.language')">
           <el-select :model-value="locale" style="width: 200px"
                      @change="changeLocale">
@@ -58,10 +58,11 @@
         {{ t("settings.applyHint") }}
       </p>
     </el-card>
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, errMsg } from "../api";
@@ -114,10 +115,7 @@ onMounted(load);
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; align-items: center;
-           margin-bottom: 12px; }
-.title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.title { font-size: var(--text-md); font-weight: 700; color: var(--odf-ink); }
 .spacer { flex: 1; }
-.hint { color: #6b7280; font-size: 12px; }
 .menus { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 </style>

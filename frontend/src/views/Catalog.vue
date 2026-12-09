@@ -1,6 +1,7 @@
 ﻿<template>
-  <div class="page">
-    <div class="toolbar">
+  <list-page name="catalog" icon="catalog"
+             :title="t('menu.catalog')" :intro="t('cat.intro')">
+    <template #filters>
       <el-radio-group v-model="mode" size="small">
         <el-radio-button value="tables">{{ t("cat.tabTables") }}</el-radio-button>
         <el-radio-button value="assets">{{ t("cat.tabAssets") }}</el-radio-button>
@@ -8,13 +9,14 @@
       <el-input v-if="mode === 'tables'" v-model="q"
                 :placeholder="t('cat.searchPlaceholder')" clearable
                 style="width: 240px" :prefix-icon="Search" />
-      <div class="spacer" />
+    </template>
+    <template #filters-actions>
       <el-button @click="load" :loading="loading">{{ t("cat.refresh") }}</el-button>
       <el-button @click="exportCatalog">{{ t("cat.export") }}</el-button>
       <el-button v-if="canEdit" @click="importOpen = true">
         {{ t("cat.importExternal") }}
       </el-button>
-    </div>
+    </template>
 
     <el-dialog v-model="importOpen" :title="t('cat.importExternal')"
                width="640px">
@@ -102,13 +104,38 @@
       </div>
 
       <div class="right">
+        <el-card v-if="!q.trim() && recent.length" class="card" shadow="never"
+                 style="margin-bottom: 16px">
+          <template #header><b>{{ t("cat.recentSearches") }}</b></template>
+          <div class="recent-row">
+            <el-tag v-for="item in recent" :key="item" closable
+                    @close="removeRecent(item)" @click="q = item">
+              {{ item }}
+            </el-tag>
+          </div>
+        </el-card>
         <el-card v-if="q.trim()" class="card" shadow="never"
                  style="margin-bottom: 16px">
           <template #header><b>{{ t("cat.search") }} · {{ q }}</b></template>
-          <div v-if="search.tables.length || search.columns.length">
-            <div class="search-group" v-if="search.tables.length">
+          <div v-if="search.facets.sources.length || search.facets.tags.length"
+               class="facets">
+            <el-button v-for="f in search.facets.sources" :key="'s' + f.value"
+                       link class="facet"
+                       :class="{ active: activeSource === f.value }"
+                       @click="toggleSource(f.value)">
+              {{ f.value }} · {{ f.count }}
+            </el-button>
+            <el-button v-for="f in search.facets.tags" :key="'t' + f.value"
+                       link class="facet"
+                       :class="{ active: activeTag === f.value }"
+                       @click="toggleTag(f.value)">
+              #{{ f.value }} · {{ f.count }}
+            </el-button>
+          </div>
+          <div v-if="shownTables.length || search.columns.length">
+            <div class="search-group" v-if="shownTables.length">
               <div class="muted">{{ t("cat.tables") }}</div>
-              <div v-for="t in search.tables" :key="'t' + t.id"
+              <div v-for="t in shownTables" :key="'t' + t.id"
                    class="search-row" @click="openDataset(t.id)">
                 <b>{{ t.schema }}.{{ t.table }}</b>
                 <small>{{ t.datasource_name }}</small>
@@ -152,7 +179,7 @@
         </el-card>
       </div>
     </div>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
@@ -163,6 +190,7 @@ import { Coin, Folder, Grid, Search } from "@element-plus/icons-vue";
 import { api, canWrite, errMsg, getProject } from "../api";
 import { t } from "../i18n";
 import LineageExplorer from "../components/LineageExplorer.vue";
+import ListPage from "../components/ui/ListPage.vue";
 import AssetCatalog from "./AssetCatalog.vue";
 
 const router = useRouter();
@@ -180,7 +208,54 @@ const importResult = ref(null);
 const importing = ref(false);
 const groupBy = ref("source");
 const domainFilter = ref(null);
-const search = reactive({ tables: [], columns: [] });
+const search = reactive({ tables: [], columns: [],
+                          facets: { sources: [], tags: [], terms: [] } });
+const activeSource = ref("");
+const activeTag = ref("");
+const RECENT_KEY = "odf_recent_searches";
+const recent = ref(readRecent());
+
+const shownTables = computed(() => search.tables.filter((table) => (
+  !activeSource.value || table.datasource_name === activeSource.value)
+  && (!activeTag.value
+    || (table.matched_tags || []).includes(activeTag.value))));
+
+function readRecent() {
+  try {
+    const value = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(value) ? value.slice(0, 8) : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function remember(term) {
+  const next = [term, ...recent.value.filter((item) => item !== term)]
+    .slice(0, 8);
+  recent.value = next;
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch (error) {
+    // storage may be unavailable
+  }
+}
+
+function removeRecent(term) {
+  recent.value = recent.value.filter((item) => item !== term);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.value));
+  } catch (error) {
+    // ignore
+  }
+}
+
+function toggleSource(value) {
+  activeSource.value = activeSource.value === value ? "" : value;
+}
+
+function toggleTag(value) {
+  activeTag.value = activeTag.value === value ? "" : value;
+}
 const treeRef = ref();
 
 const visibleDatasets = computed(() => {
@@ -253,6 +328,9 @@ watch(q, (v) => {
   if (!v.trim()) {
     search.tables = [];
     search.columns = [];
+    search.facets = { sources: [], tags: [], terms: [] };
+    activeSource.value = "";
+    activeTag.value = "";
     return;
   }
   searchTimer = setTimeout(async () => {
@@ -261,9 +339,14 @@ watch(q, (v) => {
         `/catalog/search?q=${encodeURIComponent(v.trim())}`);
       search.tables = r.tables || [];
       search.columns = r.columns || [];
+      search.facets = r.facets || { sources: [], tags: [], terms: [] };
+      activeSource.value = "";
+      activeTag.value = "";
+      remember(v.trim());
     } catch {
       search.tables = [];
       search.columns = [];
+      search.facets = { sources: [], tags: [], terms: [] };
     }
   }, 250);
 });
@@ -344,44 +427,55 @@ onMounted(load);
 .left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .tree-card,
 .card {
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--odf-rule-soft);
 }
 .tree-head { display: flex; align-items: center; justify-content: space-between;
              gap: 8px; }
-.count { color: #94a3b8; font-size: 11px; }
+.count { color: var(--odf-muted); font-size: var(--text-xs); }
 .domain-filter { margin-bottom: 6px; }
 .glossary :deep(.el-card__body) { padding: 4px 10px 10px; }
 .term { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px;
-        border-bottom: 1px solid #f1f5f9; cursor: pointer; }
-.term b { font-size: 12px; color: #0f172a; }
-.term small { font-size: 11px; color: #64748b; overflow: hidden;
+        border-bottom: 1px solid var(--odf-canvas-rule); cursor: pointer; }
+.term b { font-size: var(--text-xs); color: var(--odf-ink); }
+.term small { font-size: var(--text-xs); color: var(--odf-muted); overflow: hidden;
               text-overflow: ellipsis; white-space: nowrap; }
-.term:hover { background: #f8fafc; }
+.term:hover { background: var(--odf-canvas); }
 .search-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-              border-radius: 6px; cursor: pointer; font-size: 13px; }
-.search-row:hover { background: #f1f5f9; }
-.search-row small { color: #64748b; }
+              border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-sm); }
+.search-row:hover { background: var(--odf-canvas-rule); }
+.search-row small { color: var(--odf-muted); }
 .hit-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .node {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .muted {
-  color: #64748b;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
 }
 .search-group { margin-bottom: 10px; }
 .hit { cursor: pointer; margin: 4px 6px 0 0; }
-.column-lineage { border-top: 1px dashed #e5e7eb; margin-top: 10px; }
+.facets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.facet { border: 1px solid var(--odf-rule-soft);
+         background: var(--odf-surface);
+         color: var(--odf-muted); border-radius: var(--radius-sm);
+         padding: 1px 10px; font-size: var(--text-xs); cursor: pointer; }
+.facet.active { border-color: var(--odf-accent);
+                color: var(--odf-accent);
+                background: var(--odf-accent-soft, var(--odf-accent-soft)); }
+.facets .el-button + .el-button { margin-left: 0; }
+.recent-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.recent-row .el-tag { cursor: pointer; }
+.column-lineage { border-top: 1px dashed var(--odf-rule-soft); margin-top: 10px; }
 .col-edge {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: #475569;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
   padding: 3px 0;
 }
 .lineage {
@@ -393,24 +487,24 @@ onMounted(load);
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .node-tag {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-radius: 6px;
+  background: var(--odf-accent-soft);
+  color: var(--odf-accent);
+  border-radius: var(--radius-sm);
   padding: 3px 8px;
 }
 .node-tag.dst {
-  background: #ecfdf5;
-  color: #047857;
+  background: var(--odf-success-soft);
+  color: var(--odf-green);
 }
 .arrow {
-  color: #64748b;
+  color: var(--odf-muted);
 }
 .flow {
-  color: #64748b;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
 }
 @media (max-width: 1000px) {
   .layout {

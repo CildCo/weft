@@ -29,3 +29,6 @@ class JobSpec:
     namespace: str | None = None
     volumes: list[dict] = field(default_factory=list)
     volume_mounts: list[dict] = field(default_factory=list)
+    language: str = ""
+    code: str = ""
+    main_class: str = ""

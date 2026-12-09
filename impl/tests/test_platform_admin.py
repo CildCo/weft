@@ -112,7 +112,7 @@ def test_project_admin_member_directory_is_scoped(fixture):
             s.commit()
     c = TestClient(app)
     members = c.get("/api/v1/projects/%d/members" % PROJECT,
-                    headers=headers(PROJECT_ADMIN)).json()
+                    headers=headers(PROJECT_ADMIN)).json()["items"]
     assert members and members[0]["username"]
     found = c.get("/api/v1/projects/%d/users/lookup?username=padmin_new"
                   % PROJECT, headers=headers(PROJECT_ADMIN))

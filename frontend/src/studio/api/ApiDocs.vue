@@ -52,7 +52,7 @@ watch(() => props.modelValue, async (open) => {
 
 <style scoped>
 .mono { font-family: ui-monospace, monospace; }
-.code { background: #0f172a; color: #e2e8f0; padding: 10px;
-        border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
+.code { background: var(--odf-ink); color: var(--odf-rule-soft); padding: 10px;
+        border-radius: 6px; font-size: var(--text-xs); white-space: pre-wrap; }
 h4 { margin: 14px 0 6px; }
 </style>

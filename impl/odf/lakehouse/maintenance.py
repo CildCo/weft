@@ -2,7 +2,7 @@ import logging
 import re
 
 from odf.connectors.trino import quote_ident
-from odf.lakehouse.service import list_tables
+from odf.lakehouse.service import list_table_names
 
 _log = logging.getLogger("odf.lakehouse")
 
@@ -38,8 +38,7 @@ def maintain(client, schema: str, tables=None, optimize: bool = True,
              expire_snapshots: bool = True, retention: str = "7d",
              file_size_threshold: str = "128MB") -> list:
     schema_sql = quote_ident(schema)
-    names = list(tables) if tables else [t["table"]
-                                         for t in list_tables(client, schema)]
+    names = list(tables) if tables else list_table_names(client, schema)
     retention = _retention(retention)
     threshold = _size(file_size_threshold)
     results = []

@@ -1,17 +1,25 @@
 <template>
-  <div class="page">
-    <div class="toolbar">
+  <list-page bare name="apps">
+    <page-header icon="app" :title="t('menu.apps')">
+      <template #actions>
+        <el-button v-if="canEdit" size="small" @click="tplOpen = true">
+          {{ t("tpl.gallery") }}
+        </el-button>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   @click="create">{{ t("apps.new") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
       <el-input v-model="q" :placeholder="t('apps.search')" clearable
                 style="width: 260px" @keyup.enter="search"
                 @clear="search" />
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("apps.refresh") }}</el-button>
-      <el-button v-if="canEdit" type="primary" @click="create">{{ t("apps.new") }}</el-button>
-      <el-button v-if="canEdit" @click="tplOpen = true">
-        {{ t("tpl.gallery") }}
-      </el-button>
-    </div>
-    <el-card shadow="never">
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("apps.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
+    <section-card flush>
       <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="name" :label="t('apps.name')" min-width="180" />
         <el-table-column prop="key" :label="t('apps.key')" min-width="240">
@@ -26,7 +34,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('apps.actions')" width="230">
+        <el-table-column class-name="actions-cell" :label="t('apps.actions')" width="230">
           <template #default="{ row }">
             <el-button link @click="$router.push(`/apps/${row.id}`)">
               {{ t("apps.edit") }}
@@ -41,24 +49,28 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination v-if="total > pageSize" class="pager"
-                     layout="total, prev, pager, next"
-                     :total="total" :page-size="pageSize"
-                     :current-page="page" @current-change="changePage" />
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="changePage"
+                   @update:page-size="changePageSize" />
       <el-empty v-if="!loading && !rows.length"
                 :description="t('apps.empty')" />
-    </el-card>
+    </section-card>
     <template-dialog v-model="tplOpen" mode="app" @created="openTemplate" />
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
+import TablePager from "../components/ui/TablePager.vue";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
 import TemplateDialog from "../components/TemplateDialog.vue";
+import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
 
 const router = useRouter();
 const route = useRoute();
@@ -115,6 +127,12 @@ function changePage(next) {
   load();
 }
 
+function changePageSize(next) {
+  pageSize.value = next;
+  page.value = 1;
+  load();
+}
+
 async function create() {
   try {
     const { value } = await ElMessageBox.prompt(t("apps.namePrompt"), t("apps.new"), {
@@ -136,8 +154,7 @@ onMounted(() => { if (route.query.new && canEdit) create(); });
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
 .spacer { flex: 1; }
-.mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.mono { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .pager { margin-top: 12px; justify-content: flex-end; }
 </style>

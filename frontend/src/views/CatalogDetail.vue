@@ -1,54 +1,45 @@
 ﻿<template>
-  <div class="page">
-    <div class="toolbar">
-      <el-button link @click="$router.push('/catalog')">
-        ← {{ t("catd.back") }}
-      </el-button>
-      <span class="title">
-        {{ detail.schema }}.{{ detail.table }}
-      </span>
-      <el-tag v-if="detail.datasource_kind" size="small" effect="plain">
-        {{ detail.datasource_kind }}
-      </el-tag>
-      <favorite-button type="table" :id="Number(route.params.id)" />
-      <div class="spacer" />
-      <el-button v-if="isLakehouse" @click="openProperties">
-        {{ t("cat.tableProperties") }}
-      </el-button>
-      <el-button v-if="canCreate && !detail.external" @click="scanPii"
-                 :loading="pii.loading">
-        {{ t("cat.piiScan") }}
-      </el-button>
-      <el-button @click="governanceOpen = true">{{ t("gov.button") }}</el-button>
-      <el-button v-if="canCreate && !detail.external" @click="createInterface">
-        {{ t("catd.createApi") }}
-      </el-button>
-      <el-button @click="tagDialog = true">{{ t("cat.tag") }}</el-button>
-      <el-button :loading="loading" @click="load">{{ t("cat.refresh") }}</el-button>
-    </div>
+  <page-shell archetype="detail" name="catalog-detail">
+    <page-toolbar :bordered="false">
+      <template #left>
+        <el-button link @click="$router.push('/catalog')">
+          ← {{ t("catd.back") }}
+        </el-button>
+        <span class="title">
+          {{ detail.schema }}.{{ detail.table }}
+        </span>
+        <el-tag v-if="detail.datasource_kind" size="small" effect="plain">
+          {{ detail.datasource_kind }}
+        </el-tag>
+        <favorite-button type="table" :id="Number(route.params.id)" />
+      </template>
+      <template #right>
+        <el-button size="small" @click="governanceOpen = true">
+          {{ t("gov.button") }}
+        </el-button>
+        <el-button size="small" :loading="loading" @click="load">
+          {{ t("cat.refresh") }}
+        </el-button>
+        <el-button v-if="canCreate && !detail.external" size="small"
+                   type="primary" @click="createInterface">
+          {{ t("catd.createApi") }}
+        </el-button>
+        <action-menu :items="detailActions" @command="onDetailCommand" />
+      </template>
+    </page-toolbar>
 
     <el-alert v-if="notFound" :title="t('catd.notFound')" type="warning"
               :closable="false" />
 
-    <div v-else class="detail-layout">
+    <div v-else-if="detail.id" class="detail-layout">
     <el-card shadow="never" class="card">
       <div class="summary">
-        <div class="summary-main">
-          <div class="summary-title">
-            {{ detail.schema }}.{{ detail.table }}
-            <el-tag v-if="detail.domain_name" size="small" type="success">
-              {{ detail.domain_name }}
-            </el-tag>
-          </div>
-          <div class="summary-sub">
-            {{ detail.datasource_name || "-" }}
-            <span v-if="detail.datasource_kind">· {{ detail.datasource_kind }}</span>
-            <span v-if="detail.owner">· {{ detail.owner }}</span>
-          </div>
-          <p v-if="detail.description" class="description">
-            {{ detail.description }}
-          </p>
-          <div class="meta">
+        <asset-header class="summary-main"
+                      :title="`${detail.schema}.${detail.table}`"
+                      :subtitle="[detail.datasource_name, detail.datasource_kind].filter(Boolean).join(' · ')"
+                      :description="detail.description || ''"
+                      :domain="detail.domain_name || ''">
+          <template #meta>
             <el-tag v-for="tag in detail.tags || []" :key="tag" size="small"
                     type="info" closable @close="detachTag(tag)">
               {{ tag }}
@@ -56,8 +47,11 @@
             <span v-if="!(detail.tags || []).length" class="muted">
               {{ t("cat.noTags") }}
             </span>
-          </div>
-        </div>
+            <span v-if="detail.owner" class="owner">
+              {{ detail.owner }}
+            </span>
+          </template>
+        </asset-header>
         <div class="summary-stats">
           <div class="stat">
             <b>{{ stats.column_count }}</b><span>{{ t("catd.columnCount") }}</span>
@@ -359,10 +353,20 @@
               </template>
             </el-table-column>
           </el-table>
+          <table-pager :page="historyPage" :page-size="historySize"
+                       :total="historyTotal"
+                       @update:page="changeHistoryPage"
+                       @update:page-size="changeHistorySize" />
           <el-empty v-if="!history.length" :description="t('catd.emptyHistory')"
                     :image-size="60" />
         </el-tab-pane>
         <el-tab-pane :label="t('catd.comments')" name="comments">
+          <template #label>
+            {{ t("catd.comments") }}
+            <el-tag v-if="detail.comments?.open" size="small" type="warning">
+              {{ detail.comments.open }}
+            </el-tag>
+          </template>
           <div class="comment-box">
             <el-input v-model="newComment" type="textarea" :rows="3"
                       :placeholder="t('catd.commentPlaceholder')" />
@@ -373,7 +377,7 @@
           </div>
           <div class="preview-bar">
             <el-radio-group v-model="commentFilter" size="small"
-                            @change="loadComments">
+                            @change="resetComments">
               <el-radio-button value="open">
                 {{ t("catd.open") }}
               </el-radio-button>
@@ -398,6 +402,10 @@
             </div>
             <div class="comment-body">{{ row.body }}</div>
           </div>
+          <table-pager :page="commentsPage" :page-size="commentsSize"
+                       :total="commentsTotal"
+                       @update:page="changeCommentsPage"
+                       @update:page-size="changeCommentsSize" />
           <el-empty v-if="!comments.length"
                     :description="t('catd.noComments')" :image-size="60" />
         </el-tab-pane>
@@ -576,20 +584,25 @@
     </el-dialog>
     <governance-drawer v-model="governanceOpen" :asset-id="Number(route.params.id)"
                        mode="table" />
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { api, canWrite, errMsg, getProject } from "../api";
 import { fmtDate, t } from "../i18n";
 import FavoriteButton from "../components/FavoriteButton.vue";
+import AssetHeader from "../components/AssetHeader.vue";
+import PageToolbar from "../components/ui/PageToolbar.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
 import LineageExplorer from "../components/LineageExplorer.vue";
 import JsonView from "../components/JsonView.vue";
 import PropertyEditor from "../components/PropertyEditor.vue";
 import GovernanceDrawer from "../components/GovernanceDrawer.vue";
+import TablePager from "../components/ui/TablePager.vue";
 
 function tr(key, vars = {}) {
   return Object.entries(vars).reduce(
@@ -602,7 +615,10 @@ const canCreate = canWrite();
 const datasetId = computed(() => Number(route.params.id));
 const detail = ref({});
 const notFound = ref(false);
-const tab = ref("overview");
+const tab = ref(route.query.tab || "overview");
+watch(() => route.query.tab, (value) => {
+  if (value) tab.value = value;
+});
 const governanceOpen = ref(false);
 const loading = ref(false);
 const rules = ref([]);
@@ -610,6 +626,12 @@ const history = ref([]);
 const terms = ref([]);
 const comments = ref([]);
 const commentFilter = ref("open");
+const commentsPage = ref(1);
+const commentsSize = ref(20);
+const commentsTotal = ref(0);
+const historyPage = ref(1);
+const historySize = ref(20);
+const historyTotal = ref(0);
 const newComment = ref("");
 const commentSaving = ref(false);
 const columnQuery = ref("");
@@ -668,6 +690,24 @@ const stats = computed(() => detail.value.stats || {
   column_count: 0, rule_count: 0, last_quality: null, last_activity_at: null,
 });
 const isLakehouse = computed(() => detail.value.datasource_kind === "trino");
+const detailActions = computed(() => {
+  const items = [];
+  if (isLakehouse.value) {
+    items.push({ key: "properties", label: t("cat.tableProperties") });
+  }
+  if (canCreate && !detail.value.external) {
+    items.push({ key: "pii", label: t("cat.piiScan") });
+  }
+  if (items.length) items.push({ divider: true });
+  items.push({ key: "tag", label: t("cat.tag") });
+  return items;
+});
+
+function onDetailCommand(command) {
+  if (command === "properties") openProperties();
+  else if (command === "pii") scanPii();
+  else if (command === "tag") tagDialog.value = true;
+}
 const loaded = { preview: false, quality: false, impact: false,
                  history: false, profile: false };
 
@@ -831,13 +871,35 @@ async function removeColumnTerm(termId) {
 
 async function loadComments() {
   try {
-    const status = commentFilter.value
-      ? `?status=${commentFilter.value}` : "";
-    comments.value = await api.get(
-      `/catalog/datasets/${datasetId.value}/comments${status}`);
+    const params = new URLSearchParams({
+      page: String(commentsPage.value),
+      page_size: String(commentsSize.value),
+    });
+    if (commentFilter.value) params.set("status", commentFilter.value);
+    const out = await api.get(
+      `/catalog/datasets/${datasetId.value}/comments?${params.toString()}`);
+    comments.value = out.items || [];
+    commentsTotal.value = out.total || 0;
   } catch {
     comments.value = [];
+    commentsTotal.value = 0;
   }
+}
+
+function resetComments() {
+  commentsPage.value = 1;
+  loadComments();
+}
+
+function changeCommentsPage(next) {
+  commentsPage.value = next;
+  loadComments();
+}
+
+function changeCommentsSize(next) {
+  commentsSize.value = next;
+  commentsPage.value = 1;
+  loadComments();
 }
 
 async function submitComment() {
@@ -847,6 +909,7 @@ async function submitComment() {
     await api.post(`/catalog/datasets/${datasetId.value}/comments`,
                    { body: newComment.value });
     newComment.value = "";
+    commentsPage.value = 1;
     await loadComments();
     await load();
     ElMessage.success(t("catd.commentAdded"));
@@ -862,6 +925,7 @@ async function toggleComment(row) {
     await api.patch(`/catalog/comments/${row.id}`, {
       status: row.status === "resolved" ? "open" : "resolved",
     });
+    commentsPage.value = 1;
     await loadComments();
     await load();
   } catch (e) {
@@ -881,11 +945,26 @@ async function loadTerms() {
 
 async function loadHistory() {
   try {
-    history.value = await api.get(
-      `/catalog/datasets/${datasetId.value}/history`);
+    const out = await api.get(
+      `/catalog/datasets/${datasetId.value}/history` +
+      `?page=${historyPage.value}&page_size=${historySize.value}`);
+    history.value = out.items || [];
+    historyTotal.value = out.total || 0;
   } catch {
     history.value = [];
+    historyTotal.value = 0;
   }
+}
+
+function changeHistoryPage(next) {
+  historyPage.value = next;
+  loadHistory();
+}
+
+function changeHistorySize(next) {
+  historySize.value = next;
+  historyPage.value = 1;
+  loadHistory();
 }
 
 watch(tab, (name) => {
@@ -1003,17 +1082,17 @@ onMounted(async () => {
 
 <style scoped>
 .card {
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--odf-rule-soft);
 }
 .title {
-  font-size: 15px;
+  font-size: var(--text-sm);
   font-weight: 600;
-  color: #0f172a;
+  color: var(--odf-ink);
 }
 .muted {
-  color: #64748b;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
 }
 .time { margin-left: 8px; }
 .meta {
@@ -1038,30 +1117,30 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   padding: 4px 0;
 }
 .node-tag {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-radius: 6px;
+  background: var(--odf-accent-soft);
+  color: var(--odf-accent);
+  border-radius: var(--radius-sm);
   padding: 3px 8px;
 }
 .node-tag.dst {
-  background: #ecfdf5;
-  color: #047857;
+  background: var(--odf-success-soft);
+  color: var(--odf-green);
 }
 .col-edge {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: #475569;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
   padding: 3px 0;
 }
 .mono {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .metric-link { cursor: pointer; margin-right: 6px; }
 .prop-row {
@@ -1074,41 +1153,44 @@ onMounted(async () => {
 .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px;
                  gap: 16px; align-items: start; }
 .summary { display: flex; justify-content: space-between; gap: 20px;
-           padding: 4px 4px 16px; border-bottom: 1px solid #eef2f7;
+           padding: 4px 4px 16px; border-bottom: 1px solid var(--odf-canvas-rule);
            margin-bottom: 8px; flex-wrap: wrap; }
-.summary-title { font-size: 18px; font-weight: 700; color: #0f172a;
+.summary-title { font-size: var(--text-lg); font-weight: 700; color: var(--odf-ink);
                  display: flex; align-items: center; gap: 8px; }
-.summary-sub { color: #64748b; font-size: 12px; margin: 4px 0 8px; }
+.summary-sub { color: var(--odf-muted); font-size: var(--text-xs); margin: 4px 0 8px; }
 .summary-stats { display: flex; gap: 18px; flex-wrap: wrap; }
 .stat { display: flex; flex-direction: column; gap: 3px; min-width: 66px; }
-.stat b { font-size: 20px; color: #0f172a; }
-.stat span { font-size: 11px; color: #64748b; }
+.stat b { font-size: var(--text-lg); color: var(--odf-ink); }
+.stat span { font-size: var(--text-xs); color: var(--odf-muted); }
 .rail { display: flex; flex-direction: column; gap: 12px; }
-.rail-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+.rail-card { background: var(--odf-surface); border: 1px solid var(--odf-rule-soft); border-radius: var(--radius-md);
              padding: 12px; }
-.rail-card h4 { margin: 0 0 8px; font-size: 12px; color: #334155; }
+.rail-card h4 { margin: 0 0 8px; font-size: var(--text-xs); color: var(--odf-ink); }
 .rail-row { display: flex; justify-content: space-between; gap: 10px;
-            align-items: center; font-size: 12px; color: #475569;
+            align-items: center; font-size: var(--text-xs); color: var(--odf-ink);
             padding: 4px 0; }
-.rail-row b { color: #0f172a; }
-.rail-term { padding: 5px 0; border-top: 1px dashed #eef2f7; }
-.rail-term b { font-size: 12px; color: #0f172a; }
-.rail-term p { margin: 2px 0 0; font-size: 11px; color: #64748b; }
+.rail-row b { color: var(--odf-ink); }
+.rail-term { padding: 5px 0; border-top: 1px dashed var(--odf-canvas-rule); }
+.rail-term b { font-size: var(--text-xs); color: var(--odf-ink); }
+.rail-term p { margin: 2px 0 0; font-size: var(--text-xs); color: var(--odf-muted); }
 .comment-box { display: flex; flex-direction: column; gap: 8px;
                align-items: flex-end; margin-bottom: 12px; }
 .comment-box :deep(.el-textarea) { width: 100%; }
-.comment { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px;
+.comment { border: 1px solid var(--odf-rule-soft); border-radius: var(--radius-md); padding: 10px;
            margin-bottom: 8px; }
-.comment.resolved { background: #f8fafc; opacity: 0.85; }
+.comment.resolved { background: var(--odf-canvas); opacity: 0.85; }
 .comment-head { display: flex; align-items: center; gap: 8px;
-                font-size: 12px; }
-.comment-body { margin-top: 6px; font-size: 13px; color: #334155;
+                font-size: var(--text-xs); }
+.comment-body { margin-top: 6px; font-size: var(--text-sm); color: var(--odf-ink);
                 white-space: pre-wrap; }
-.drawer-head { margin: 16px 0 8px; font-size: 13px; }
+.drawer-head { margin: 16px 0 8px; font-size: var(--text-sm); }
 .term-chip { margin-right: 4px; }
 .term-links { display: flex; gap: 6px; flex-wrap: wrap; min-height: 24px; }
 .term-add { display: flex; gap: 8px; margin-top: 8px; }
 @media (max-width: 1100px) {
   .detail-layout { grid-template-columns: 1fr; }
 }
+.summary-main { flex: 1; min-width: 0; }
+.owner { color: var(--odf-muted); font-size: var(--text-xs); }
+.cell-text { white-space: pre-wrap; word-break: break-word; }
 </style>

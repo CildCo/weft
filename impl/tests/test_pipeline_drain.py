@@ -43,3 +43,44 @@ def test_one_job_drains_all_batches(tmp_path):
     con = sqlite3.connect(db)
     assert con.execute("select count(*) from dst").fetchone()[0] == 5
     con.close()
+
+
+def test_job_requeues_when_drain_cap_reached(tmp_path):
+    db = tmp_path / "cap.db"
+    con = sqlite3.connect(db)
+    con.execute("create table src (id int primary key, v text)")
+    con.execute("create table dst (id int primary key, v text)")
+    con.executemany("insert into src values (?, ?)",
+                    [(i, "v%d" % i) for i in range(1, 251)])
+    con.commit()
+    con.close()
+
+    e = create_engine("sqlite://")
+    Base.metadata.create_all(e)
+    s = sessionmaker(bind=e)()
+    s.add(Datasource(id=1, project_id=1, name="d", kind="sqlite",
+                     dsn_encrypted=encrypt_secret("sqlite:///" + str(db))))
+    s.commit()
+    content = {"nodes": [
+        {"id": "src", "type": "source",
+         "config": {"datasource_id": 1, "table": "src", "pk": "id",
+                    "cursor_column": "id"}},
+        {"id": "dst", "type": "sink",
+         "config": {"datasource_id": 1, "table": "dst", "pk": ["id"],
+                    "mode": "upsert"}}],
+        "edges": [{"from": "src", "to": "dst"}], "settings": {"batch": 2}}
+    asset = create_asset(s, 1, "pipeline", "cap", content, "admin")
+    publish_asset(s, asset.id, "admin")
+    job = enqueue_asset(s, asset.id)
+    process_job(s, job, "w1")
+    s.refresh(job)
+    con = sqlite3.connect(db)
+    assert con.execute("select count(*) from dst").fetchone()[0] == 200
+    con.close()
+    assert job.status == "queued"
+    process_job(s, job, "w1")
+    s.refresh(job)
+    con = sqlite3.connect(db)
+    assert con.execute("select count(*) from dst").fetchone()[0] == 250
+    con.close()
+    assert job.status == "success"

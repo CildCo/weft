@@ -6,7 +6,7 @@
     <DashboardGrid :widgets="content.widgets || []" :data="data"
                    :columns="content.columns || 12"
                    :row-height="content.row_height || 80"
-                   :selected-id="''" readonly :drillable="drillable"
+                   :selected-ids="[]" readonly :drillable="drillable"
                    @filter="onFilter" @drill="onDrill"
                    @interact="onInteract" />
     <drill-drawer v-if="drillable && assetId" v-model="drillOpen"

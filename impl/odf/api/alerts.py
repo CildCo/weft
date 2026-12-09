@@ -76,13 +76,15 @@ def remove_rule(rule_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/alerts")
-def alerts(status: str | None = None, page: int = 1, page_size: int = 50,
-           s: Session = Depends(get_session),
+def alerts(status: str | None = None, severity: str | None = None,
+           assignee: str | None = None, page: int = 1,
+           page_size: int = 50, s: Session = Depends(get_session),
            claims: dict = Depends(require_user)):
     from odf.services.pagination import envelope, limits
     page, page_size = limits(page, page_size)
     rows = [_alert_dict(s, a)
-            for a in list_alerts(s, claims["project_id"], status)]
+            for a in list_alerts(s, claims["project_id"], status,
+                                 severity, assignee)]
     start = (page - 1) * page_size
     return envelope(rows[start:start + page_size], len(rows), page, page_size)
 

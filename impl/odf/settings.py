@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     preview_cache_size: int = 256
     dashboard_cache_ttl_s: int = 0
     dashboard_cache_size: int = 256
+    dashboard_parallel_workers: int = 4
+    redis_url: str = ""
     db_pool_size: int = 20
     db_max_overflow: int = 40
     db_pool_timeout: int = 30

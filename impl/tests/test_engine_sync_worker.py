@@ -32,6 +32,10 @@ def session():
 
 
 def _running(session, name=None):
+    session.query(EngineJob).filter(
+        EngineJob.status.in_(("pending", "running"))).update(
+            {"status": "cancelled"}, synchronize_session=False)
+    session.commit()
     job = EngineJob(project_id=1, engine="spark",
                     name=name or "sync-%s" % uuid.uuid4().hex[:8],
                     spec_json={"image": "apache/spark:3.5.1",

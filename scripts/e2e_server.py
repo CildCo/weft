@@ -43,13 +43,16 @@ def seed():
                        "(id int primary key, v text)"))
         c.execute(text("insert or replace into demo_src values "
                        "(1,'a'),(2,'b')"))
+        c.execute(text("insert or replace into demo_dst values "
+                       "(1,'a'),(2,'b')"))
     csv = FILES / "demo.csv"
     csv.write_text("id,name\n1,alpha\n2,beta\n", encoding="utf-8")
 
     with SessionLocal() as s:
         s.add(Project(id=1, code="default", name="Default", status=1))
         s.add(User(id=1, username="e2eadmin", password_hash=hash_password(
-            "E2ePassw0rd!"), role="admin", active=True))
+            "E2ePassw0rd!"), role="admin", active=True,
+            platform_admin=True))
         s.add(Datasource(id=1, project_id=1, name="demo sqlite",
                          kind="sqlite",
                          dsn_encrypted=encrypt_secret(
@@ -81,6 +84,35 @@ def seed():
         publish_asset(s, dataset.id, "admin")
         create_column_policy(s, 1, dataset.id, "v", "pii", "redact",
                             ["editor"], "admin")
+        dashboard = create_asset(s, 1, "dashboard", "demo dashboard", {
+            "columns": 12, "row_height": 80, "params": [],
+            "widgets": [{"id": "w1", "type": "text", "title": "Note",
+                         "x": 0, "y": 0, "w": 12, "h": 2, "text": "demo",
+                         "filters": [],
+                         "format": {"legend": True, "labels": False,
+                                    "smooth": True,
+                                    "numberFormat": "auto"}}]},
+            "admin", enabled=False)
+        publish_asset(s, dashboard.id, "admin")
+        app = create_asset(s, 1, "app", "demo app", {
+            "start_page": "p1", "pages": [{
+                "id": "p1", "title": "Demo", "params": [], "components": [
+                    {"id": "h", "type": "heading", "text": "Demo",
+                     "layout": {"x": 0, "y": 0, "w": 12, "h": 2}}]}]},
+            "admin", enabled=False)
+        publish_asset(s, app.id, "admin")
+
+    from datetime import datetime, timezone
+
+    fixed = datetime(2026, 1, 1, 1, 0, 0, tzinfo=timezone.utc)
+    date_columns = {"created_at", "updated_at", "at", "run_at",
+                    "started_at", "finished_at"}
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            values = {column.name: fixed for column in table.columns
+                      if column.name in date_columns}
+            if values:
+                conn.execute(table.update().values(values))
 
 
 def main():

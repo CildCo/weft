@@ -27,6 +27,7 @@
         <div class="admin-user">
           <span class="who">{{ username }}</span>
           <a class="admin-user-link" href="#/security">{{ t("top.security") }}</a>
+          <theme-toggle />
           <el-button size="small" text @click="toggleLocale">
             {{ t("top.language") }}
           </el-button>
@@ -45,6 +46,7 @@ import { useRoute, useRouter } from "vue-router";
 import { api, clearSession, getPlatformAdmin } from "../../api";
 import { t, toggleLocale } from "../../i18n";
 import EntityIcon from "../../components/EntityIcon.vue";
+import ThemeToggle from "../../components/ThemeToggle.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -95,11 +97,11 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   height: 100%;
-  background: #f6f7f9;
+  background: var(--odf-canvas);
 }
 .admin-rail {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: var(--odf-ink);
+  color: var(--odf-rule-soft);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -109,28 +111,28 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 18px 18px 14px;
-  color: #fff;
+  color: var(--odf-surface);
   text-decoration: none;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid var(--odf-muted);
 }
 .admin-brand .mark {
   width: 30px;
   height: 30px;
-  background: var(--odf-accent, #1d4ed8);
+  background: var(--odf-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--text-xs);
   border-radius: 6px;
 }
-.admin-brand .name { font-weight: 650; font-size: 14px; }
+.admin-brand .name { font-weight: 650; font-size: var(--text-sm); }
 .admin-brand .tag {
   margin-left: auto;
-  font-size: 10px;
-  color: #94a3b8;
-  border: 1px solid #334155;
-  border-radius: 999px;
+  font-size: var(--text-xs);
+  color: var(--odf-muted);
+  border: 1px solid var(--odf-ink);
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
 }
 .admin-nav {
@@ -145,19 +147,19 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
-  color: #cbd5e1;
+  color: var(--odf-rule);
   text-decoration: none;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
 }
-.admin-link:hover { background: #1e293b; color: #fff; }
-.admin-link.active { background: #1d4ed8; color: #fff; }
+.admin-link:hover { background: var(--odf-muted); color: var(--odf-surface); }
+.admin-link.active { background: var(--odf-accent); color: var(--odf-surface); }
 .admin-foot {
   margin-top: auto;
   padding: 14px 18px;
-  border-top: 1px solid #1e293b;
+  border-top: 1px solid var(--odf-muted);
 }
-.admin-foot .back { color: #94a3b8; font-size: 12px; text-decoration: none; }
+.admin-foot .back { color: var(--odf-muted); font-size: var(--text-xs); text-decoration: none; }
 .admin-main { min-width: 0; display: flex; flex-direction: column; }
 .admin-top {
   height: 68px;
@@ -165,20 +167,20 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 0 26px;
-  background: #fff;
-  border-bottom: 1px solid #e2e8f0;
+  background: var(--odf-surface);
+  border-bottom: 1px solid var(--odf-rule-soft);
 }
-.admin-top .crumb { color: #94a3b8; font-size: 11px; }
-.admin-top h1 { margin: 2px 0 0; font-size: 18px; color: #0f172a; }
+.admin-top .crumb { color: var(--odf-muted); font-size: var(--text-xs); }
+.admin-top h1 { margin: 2px 0 0; font-size: 26px; color: var(--odf-ink); }
 .admin-user { display: flex; align-items: center; gap: 10px; }
-.admin-user .who { font-size: 12px; color: #475569; }
+.admin-user .who { font-size: var(--text-xs); color: var(--odf-muted); }
 .admin-user-link {
-  font-size: 12px;
-  color: #475569;
+  font-size: var(--text-xs);
+  color: var(--odf-muted);
   text-decoration: none;
 }
-.admin-user-link:hover { color: var(--odf-accent, #1d4ed8); }
-.admin-content { padding: 20px 26px 30px; overflow: auto; }
+.admin-user-link:hover { color: var(--odf-accent); }
+.admin-content { overflow: auto; }
 @media (max-width: 900px) {
   .admin-shell { grid-template-columns: 64px minmax(0, 1fr); }
   .admin-brand .name, .admin-brand .tag, .admin-link span,

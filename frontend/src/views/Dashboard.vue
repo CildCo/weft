@@ -1,15 +1,15 @@
 <template>
-  <div class="dash">
-    <header class="dash-head">
-      <p class="lede">
-        {{ welcome.text || t("dash.subtitle") }}
-      </p>
-      <div class="clock">
-        <span>{{ locale === "en" ? "Local time" : "本地时间" }}</span>
-        <strong>{{ clock }}</strong>
-        <small>{{ dateLabel }}</small>
-      </div>
-    </header>
+  <page-shell archetype="overview" name="dashboard">
+    <page-header icon="page" :title="t('menu.dashboard')"
+                 :intro="welcome.text || t('dash.subtitle')">
+      <template #actions>
+        <div class="clock">
+          <span>{{ locale === "en" ? "Local time" : "本地时间" }}</span>
+          <strong>{{ clock }}</strong>
+          <small>{{ dateLabel }}</small>
+        </div>
+      </template>
+    </page-header>
 
     <section class="ledger" :aria-label="label('运营数字')">
       <div v-for="s in primaryStats" :key="s.key" class="ledger-cell">
@@ -27,36 +27,38 @@
         <span class="onboard-hint">
           {{ onboardDone ? t("onboard.allDone") : t("onboard.hint") }}
         </span>
-        <button class="text-action" type="button" :disabled="sampleBusy"
-                @click="createSample">
+        <el-button link class="text-action" :disabled="sampleBusy"
+                   @click="createSample">
           {{ sampleBusy ? t("onboard.creating") : t("onboard.sample") }}
-        </button>
+        </el-button>
       </div>
       <div class="onboard-steps">
-        <button v-for="step in onboardSteps" :key="step.key" type="button"
-                class="onboard-step" :class="{ done: step.done }"
-                @click="$router.push(step.route)">
+        <el-button v-for="step in onboardSteps" :key="step.key" text
+                   class="onboard-step" :class="{ done: step.done }"
+                   @click="$router.push(step.route)">
           <span class="mark">{{ step.done ? "✓" : "＋" }}</span>
           <span>{{ step.label }}</span>
-        </button>
+        </el-button>
       </div>
     </section>
 
     <div class="board">
-      <section class="panel runs-panel">
+      <section class="panel">
         <header class="panel-head">
           <div>
-            <h3>{{ t("dash.runHistory") }}</h3>
+            <h2>{{ t("dash.runHistory") }}</h2>
             <span>{{ t("dash.runHistoryHint") }}</span>
           </div>
-          <button class="text-action" type="button" @click="load">{{ t("common.refresh") }}</button>
+          <el-button link class="text-action" @click="load">
+            {{ t("common.refresh") }}
+          </el-button>
         </header>
         <div class="filter-tabs">
-          <button v-for="t in runTabs" :key="t.key" type="button"
-                  :class="{ active: runFilter === t.key }"
-                  @click="runFilter = t.key">
+          <el-button v-for="t in runTabs" :key="t.key" link
+                     :class="{ active: runFilter === t.key }"
+                     @click="runFilter = t.key">
             {{ label(t.label) }} <span>{{ t.count }}</span>
-          </button>
+          </el-button>
         </div>
         <el-table :data="filteredRuns" size="small" v-loading="loading"
                   :empty-text="locale === 'en' ? 'No runs for this filter' : '当前筛选下没有运行记录'"
@@ -88,14 +90,14 @@
       </section>
 
       <aside class="side">
-        <section class="panel exception-panel">
+        <section class="panel">
           <header class="panel-head">
             <div>
-              <h3>{{ t("dash.toHandle") }}</h3>
+              <h2>{{ t("dash.toHandle") }}</h2>
               <span>{{ alerts.length }} {{ t("dash.openAlertCount") }}</span>
             </div>
-            <button class="text-action" type="button"
-                    @click="$router.push('/alerts')">{{ locale === "en" ? "All" : "全部" }}</button>
+            <el-button link class="text-action"
+                       @click="$router.push('/alerts')">{{ locale === "en" ? "All" : "全部" }}</el-button>
           </header>
           <template v-if="exception">
             <div class="exception-copy">
@@ -109,27 +111,27 @@
               </div>
             </div>
             <div class="exception-actions">
-              <button class="inline-action" type="button"
-                      @click="$router.push('/ops')">{{ label("打开运维中心 →") }}</button>
-              <button v-if="alerts.length > 1" class="quiet-action"
-                      type="button" @click="$router.push('/alerts')">
+              <el-button link class="inline-action"
+                         @click="$router.push('/ops')">{{ label("打开运维中心 →") }}</el-button>
+              <el-button v-if="alerts.length > 1" link class="quiet-action"
+                         @click="$router.push('/alerts')">
                 {{ locale === "en" ? (alerts.length - 1) + " more" : "另有 " + (alerts.length - 1) + " 条" }}
-              </button>
+              </el-button>
             </div>
           </template>
           <div v-else class="quiet-state">{{ label("没有未处理告警") }}</div>
         </section>
 
-        <section class="panel schedule-panel">
+        <section class="panel">
           <header class="panel-head">
             <div>
-              <h3>{{ label("计划窗口") }}</h3>
+              <h2>{{ label("计划窗口") }}</h2>
               <span>{{ label("已启用 cron 的管道") }}</span>
             </div>
-            <button class="text-action" type="button"
-                    @click="$router.push('/pipelines')">{{ label("全部") }}</button>
+            <el-button link class="text-action"
+                       @click="$router.push('/pipelines')">{{ label("全部") }}</el-button>
           </header>
-          <div v-if="scheduled.length" class="schedule-list">
+          <div v-if="scheduled.length">
             <router-link v-for="p in scheduled" :key="p.id"
                          :to="`/pipelines/${p.id}`" class="schedule-row">
               <span class="schedule-name">{{ p.name }}</span>
@@ -147,7 +149,7 @@
         {{ label(s.label) }} <b>{{ s.value }}</b>
       </span>
     </footer>
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
@@ -156,6 +158,8 @@ import { ElMessage } from "element-plus";
 import { useRouter } from "vue-router";
 import { api, errMsg } from "../api";
 import { locale, t } from "../i18n";
+import PageShell from "../components/shell/PageShell.vue";
+import PageHeader from "../components/PageHeader.vue";
 
 const router = useRouter();
 const loading = ref(false);
@@ -335,16 +339,16 @@ onBeforeUnmount(() => clearInterval(timer));
 
 <style scoped>
 .onboard {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  background: var(--odf-surface);
+  border: 1px solid var(--odf-rule-soft);
+  border-radius: var(--radius-md);
   padding: 14px 16px;
   margin-bottom: 14px;
 }
-.onboard.complete { border-color: #bbf7d0; }
+.onboard.complete { border-color: var(--odf-success-soft); }
 .onboard-head { display: flex; align-items: baseline; gap: 10px; }
-.onboard-head b { font-size: 13px; color: #0f172a; }
-.onboard-hint { font-size: 12px; color: #94a3b8; }
+.onboard-head b { font-size: var(--text-sm); color: var(--odf-ink); }
+.onboard-hint { font-size: var(--text-xs); color: var(--odf-muted); }
 .onboard-steps {
   display: flex;
   flex-wrap: wrap;
@@ -355,55 +359,24 @@ onBeforeUnmount(() => clearInterval(timer));
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 1px dashed #dbe3ee;
-  background: #fff;
-  border-radius: 999px;
+  border: 1px dashed var(--odf-accent-soft);
+  background: var(--odf-surface);
+  border-radius: var(--radius-sm);
   padding: 6px 12px;
-  font-size: 12px;
-  color: #475569;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
   cursor: pointer;
 }
-.onboard-step:hover { border-color: #bfd3ff; color: #1d4ed8; }
+.onboard-step:hover { border-color: #bfd3ff; color: var(--odf-accent); }
 .onboard-step.done {
   border-style: solid;
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
+  border-color: var(--odf-success-soft);
+  background: var(--odf-accent-soft);
+  color: var(--odf-ink);
 }
+.onboard-step.done .mark { color: var(--odf-green); }
 .onboard-step .mark { font-weight: 700; }
-
-.dash {
-  padding: 22px 26px 34px;
-  min-height: 100%;
-}
-
-.dash-head {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  border-bottom: 1px solid var(--odf-rule);
-  padding-bottom: 13px;
-}
-
-.dash-head::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  width: 96px;
-  height: 2px;
-  background: var(--odf-primary);
-}
-
-.lede {
-  margin: 0;
-  max-width: 68ch;
-  color: #4b5563;
-  font-size: 12px;
-  line-height: 1.6;
-}
+.onboard-steps .el-button + .el-button { margin-left: 0; }
 
 .clock {
   text-align: right;
@@ -413,7 +386,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .clock span {
   display: block;
   color: var(--odf-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -421,7 +394,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .clock strong {
   display: block;
   margin-top: 2px;
-  font-size: 24px;
+  font-size: var(--text-xl);
   font-weight: 600;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -433,7 +406,7 @@ onBeforeUnmount(() => clearInterval(timer));
   margin-top: 3px;
   color: var(--odf-muted);
   font-family: var(--odf-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .ledger {
@@ -447,7 +420,7 @@ onBeforeUnmount(() => clearInterval(timer));
 }
 
 .ledger-cell {
-  background: #fff;
+  background: var(--odf-surface);
   padding: 13px 14px 12px;
   min-width: 0;
 }
@@ -455,7 +428,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .cell-label {
   display: block;
   color: var(--odf-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
@@ -477,7 +450,7 @@ onBeforeUnmount(() => clearInterval(timer));
   display: block;
   margin-top: 5px;
   color: var(--odf-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -491,7 +464,7 @@ onBeforeUnmount(() => clearInterval(timer));
 }
 
 .panel {
-  background: #fff;
+  background: var(--odf-surface);
   border: 1px solid var(--odf-rule);
   min-width: 0;
 }
@@ -505,9 +478,9 @@ onBeforeUnmount(() => clearInterval(timer));
   border-bottom: 1px solid var(--odf-rule);
 }
 
-.panel-head h3 {
+.panel-head h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -516,7 +489,7 @@ onBeforeUnmount(() => clearInterval(timer));
   display: block;
   margin-top: 2px;
   color: var(--odf-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .text-action {
@@ -525,7 +498,7 @@ onBeforeUnmount(() => clearInterval(timer));
   padding: 0;
   color: var(--odf-accent);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-xs);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -543,30 +516,32 @@ onBeforeUnmount(() => clearInterval(timer));
   border-bottom: 1px solid var(--odf-rule-soft);
 }
 
+.filter-tabs .el-button + .el-button { margin-left: 0; }
+
 .filter-tabs button {
   border: 0;
   background: transparent;
   color: var(--odf-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-xs);
   padding: 4px 7px;
   cursor: pointer;
 }
 
 .filter-tabs button span {
   margin-left: 3px;
-  color: #64748b;
+  color: var(--odf-muted);
   font-family: var(--odf-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .filter-tabs button.active {
   background: var(--odf-ink);
-  color: #fff;
+  color: var(--odf-surface);
 }
 
 .filter-tabs button.active span {
-  color: #d1d5db;
+  color: var(--odf-rule);
 }
 
 .name-cell {
@@ -589,7 +564,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .status-dot.warn { background: var(--odf-amber); }
 .status-dot.bad { background: var(--odf-red); }
 
-.state { font-size: 10px; font-weight: 500; }
+.state { font-size: var(--text-xs); font-weight: 500; }
 .state.ok { color: var(--odf-green); }
 .state.warn { color: var(--odf-amber); }
 .state.bad { color: var(--odf-red); }
@@ -621,14 +596,14 @@ onBeforeUnmount(() => clearInterval(timer));
 
 .exception-label {
   color: var(--odf-red);
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
 }
 
 .exception-copy h4 {
   margin: 4px 0 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -637,7 +612,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .exception-copy p {
   margin: 6px 0 0;
   color: var(--odf-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.55;
 }
 
@@ -649,6 +624,7 @@ onBeforeUnmount(() => clearInterval(timer));
   padding: 9px 14px;
   border-top: 1px solid var(--odf-rule-soft);
 }
+.exception-actions .el-button + .el-button { margin-left: 0; }
 
 .inline-action {
   border: 0;
@@ -656,7 +632,7 @@ onBeforeUnmount(() => clearInterval(timer));
   padding: 0;
   color: var(--odf-accent);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
@@ -665,7 +641,7 @@ onBeforeUnmount(() => clearInterval(timer));
   background: transparent;
   color: var(--odf-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
@@ -687,7 +663,7 @@ onBeforeUnmount(() => clearInterval(timer));
 }
 
 .schedule-name {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -697,13 +673,13 @@ onBeforeUnmount(() => clearInterval(timer));
 .schedule-row .mono {
   flex: none;
   color: var(--odf-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .quiet-state {
   padding: 22px 14px;
   color: var(--odf-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .inventory-line {
@@ -714,7 +690,7 @@ onBeforeUnmount(() => clearInterval(timer));
   padding-top: 10px;
   border-top: 1px solid var(--odf-rule);
   color: var(--odf-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .inventory-line > span:first-child {
@@ -730,7 +706,7 @@ onBeforeUnmount(() => clearInterval(timer));
 
 .mono {
   font-family: var(--odf-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--odf-muted);
 }
 
@@ -741,8 +717,6 @@ onBeforeUnmount(() => clearInterval(timer));
 }
 
 @media (max-width: 720px) {
-  .dash { padding: 16px 14px 26px; }
-  .dash-head { display: block; }
   .clock { text-align: left; margin-top: 12px; }
   .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .inventory-line { flex-wrap: wrap; gap: 9px 14px; }

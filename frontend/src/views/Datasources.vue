@@ -1,28 +1,32 @@
 <template>
-  <div class="page">
-    <page-header icon="source" :title="t('menu.datasources')"
-                 :intro="t('ds.intro')" />
-    <div class="toolbar">
+  <list-page name="datasources" icon="source"
+             :title="t('menu.datasources')" :intro="t('ds.intro')">
+    <template #actions>
+      <el-button v-if="canEdit" size="small" @click="quickOpen = true">
+        {{ t("quick.button") }}
+      </el-button>
+      <el-button v-if="canEdit" size="small" type="primary"
+                 @click="openCreate">{{ t("ds.new") }}</el-button>
+    </template>
+    <template #filters>
       <el-input v-model="q" :placeholder="t('ds.searchPlaceholder')" clearable
                 style="width: 240px" :prefix-icon="Search" />
       <el-select v-model="kind" clearable :placeholder="t('ds.allKinds')"
-                 style="width: 180px">
+                 :aria-label="t('ds.colKind')" style="width: 180px">
         <el-option-group v-for="group in connectorGroups"
                          :key="group.key" :label="t('ds.group.' + group.key)">
           <el-option v-for="item in group.items" :key="item.kind"
                      :value="item.kind" :label="item.label" />
         </el-option-group>
       </el-select>
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">{{ t("ds.refresh") }}</el-button>
-      <el-button v-if="canEdit" @click="quickOpen = true">
-        {{ t("quick.button") }}
+    </template>
+    <template #filters-actions>
+      <el-button size="small" @click="load" :loading="loading">
+        {{ t("ds.refresh") }}
       </el-button>
-      <el-button v-if="canEdit" type="primary" @click="openCreate">{{ t("ds.new") }}</el-button>
-    </div>
+    </template>
 
-    <el-card shadow="never" class="card">
-      <el-table :data="paged" size="small" v-loading="loading">
+    <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="id" :label="t('ds.colId')" width="70" />
         <el-table-column :label="t('ds.colName')" min-width="190">
           <template #default="{ row }">
@@ -48,35 +52,26 @@
             <span class="mono">{{ connSummary(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('ds.colActions')" width="390" fixed="right">
+        <el-table-column class-name="actions-cell"
+                         :label="t('ds.colActions')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link @click="test(row)">{{ t("ds.test") }}</el-button>
-            <el-button v-if="capability(row, 'metadata')" link
-                       @click="sync(row)">{{ t("ds.sync") }}</el-button>
-            <el-button v-if="capability(row, 'metadata')" link
-                       @click="showTables(row)">{{ t("ds.tablesButton") }}</el-button>
-            <el-button link @click="openHealth(row)">{{ t("ds.health") }}</el-button>
-            <el-button v-if="canEdit" link @click="openLimits(row)">{{ t("ds.limits") }}</el-button>
-            <el-button v-if="canEdit" link @click="openEdit(row)">{{ t("ds.edit") }}</el-button>
-            <el-button v-if="canEdit" link type="danger" @click="remove(row)">{{ t("ds.delete") }}</el-button>
-            <el-button v-if="canEdit && row.kind === 'trino'" link
-                       @click="openMaintain(row)">{{ t("ds.maintain") }}</el-button>
+            <action-menu :items="rowActions(row)"
+                         @command="onRowCommand(row, $event)" />
           </template>
         </el-table-column>
       </el-table>
-      <empty-state v-if="!loading && !filtered.length"
+      <empty-state v-if="!loading && !rows.length"
                    :title="t('ds.noDatasources')" :description="t('ds.intro')"
                    :action-text="canEdit ? t('ds.new') : ''" @action="openCreate" />
-      <div class="pager">
-        <el-pagination v-model:current-page="page" :page-size="pageSize"
-                       :page-sizes="[10, 20, 50]"
-                       :total="filtered.length"
-                       layout="total, sizes, prev, pager, next" small />
-      </div>
-    </el-card>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
 
-    <el-dialog v-model="dialog" :title="dialogTitle" width="600px">
-      <el-form label-width="100px">
+    <el-dialog v-model="dialog" :title="dialogTitle" width="760px"
+               class="ds-dialog" top="4vh">
+      <el-form label-width="96px">
+        <form-section :title="t('ds.sectionBasic')">
         <el-form-item :label="t('ds.name')" required>
           <el-input v-model="form.name" :placeholder="t('ds.namePlaceholder')" />
         </el-form-item>
@@ -92,11 +87,30 @@
           </el-select>
           <div v-if="editId" class="hint">{{ t("ds.kindLocked") }}</div>
         </el-form-item>
-
+        </form-section>
+        <form-section :title="t('ds.sectionConnection')">
+        <div class="ds-fields">
         <el-form-item v-for="field in currentFields" :key="field.key"
+                      :class="{ wide: field.type === 'json' }"
                       :label="fieldLabel(field)"
                       :required="field.required">
-          <el-select v-if="field.type === 'select'"
+          <template v-if="field.key === 'path' && form.kind === 'file'">
+            <el-select v-model="form.values[field.key]" filterable allow-create
+                       default-first-option style="width: 100%"
+                       :placeholder="t('ds.pickFile')">
+              <el-option v-for="item in files" :key="item.id"
+                         :value="item.path" :label="fileLabel(item)"
+                         :disabled="!item.path" />
+            </el-select>
+            <div class="hint">{{ t("ds.filePickHint") }}</div>
+            <el-button size="small" :loading="uploading"
+                       @click="fileInput.click()">
+              {{ t("ds.uploadFile") }}
+            </el-button>
+            <input ref="fileInput" type="file" hidden
+                   @change="uploadPicked" />
+          </template>
+          <el-select v-else-if="field.type === 'select'"
                      v-model="form.values[field.key]" style="width: 100%">
             <el-option v-for="option in field.options || []"
                        :key="option" :value="option" :label="option" />
@@ -105,9 +119,9 @@
                            v-model="form.values[field.key]" :min="1"
                            :max="65535" controls-position="right"
                            style="width: 100%" />
-          <el-input v-else-if="field.type === 'json'"
-                    v-model="form.values[field.key]" type="textarea"
-                    :rows="4" :placeholder="placeholderFor(field)" />
+          <code-editor v-else-if="field.type === 'json'"
+                       v-model="form.values[field.key]" language="json"
+                       min-height="140px" :label="fieldLabel(field)" />
           <el-input v-else v-model="form.values[field.key]"
                     :type="field.type === 'password' ? 'password' : 'text'"
                     :show-password="field.type === 'password'"
@@ -115,13 +129,15 @@
           <div v-if="field.secret && form.values['has_' + field.key]"
                class="hint">{{ t("ds.keepPassword") }}</div>
         </el-form-item>
+        </div>
 
         <div class="cap-row">
           <span class="cap-label">{{ t("ds.capabilities") }}</span>
           <el-tag v-for="cap in currentCapabilities" :key="cap" size="small"
                   type="info">{{ t("ds.cap." + cap) }}</el-tag>
         </div>
-
+        </form-section>
+        <form-section :title="t('ds.sectionAdvanced')" :default-open="false">
         <el-form-item v-if="editId" :label="t('ds.autoSync')">
           <el-input-number v-model="form.autoSync" :min="0" :max="10080"
                            controls-position="right" style="width: 100%" />
@@ -139,6 +155,7 @@
           </span>
         </div>
         <p v-else class="hint test-row">{{ t("ds.testAfterSave") }}</p>
+        </form-section>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">{{ t("ds.cancel") }}</el-button>
@@ -149,14 +166,14 @@
     </el-dialog>
 
     <el-dialog v-model="maintainOpen" :title="t('ds.maintain')" width="520px">
-      <el-form label-width="110px">
+      <el-form label-width="96px">
         <el-form-item :label="t('ds.schema')">
           <el-input v-model="maintain.schema"
                     :placeholder="t('ds.schemaPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('ds.table')">
-          <el-input v-model="maintain.tables"
-                    :placeholder="t('ds.tablesPlaceholder')" />
+          <tags-field v-model="maintain.tables"
+                      :placeholder="t('ds.tablesPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('ds.optimize')">
           <el-switch v-model="maintain.optimize" />
@@ -165,7 +182,14 @@
           <el-switch v-model="maintain.expire" />
         </el-form-item>
         <el-form-item :label="t('ds.retention')">
-          <el-input v-model="maintain.retention" placeholder="7d" />
+          <el-input-number :model-value="retentionNumber" :min="1"
+                           :max="3650" controls-position="right"
+                           style="width: 120px"
+                           @update:model-value="setRetentionNumber" />
+          <el-select v-model="retentionUnit" style="width: 90px">
+            <el-option value="d" :label="t('ds.days')" />
+            <el-option value="h" :label="t('ds.hours')" />
+          </el-select>
         </el-form-item>
       </el-form>
       <el-table v-if="maintain.results.length" :data="maintain.results"
@@ -205,7 +229,7 @@
     </el-drawer>
 
     <el-dialog v-model="limitsOpen" :title="t('ds.limits')" width="460px">
-      <el-form label-width="140px">
+      <el-form label-width="96px">
         <el-form-item :label="t('ds.maxQueriesPerMin')">
           <el-input-number v-model="limitsForm.max_queries_per_min"
                            :min="0" :max="100000" />
@@ -228,7 +252,7 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
@@ -241,12 +265,19 @@ import { loadPrefs, savePrefs } from "../prefs";
 import { t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
-import PageHeader from "../components/PageHeader.vue";
+import ListPage from "../components/ui/ListPage.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import FormSection from "../components/ui/FormSection.vue";
 import QuickSyncDialog from "../components/QuickSyncDialog.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import TagsField from "../components/ui/TagsField.vue";
+import CodeEditor from "../components/ui/CodeEditor.vue";
+import { usePagedList } from "../composables/usePagedList";
 
-const rows = ref([]);
 const tables = ref([]);
-const loading = ref(false);
+const files = ref([]);
+const fileInput = ref(null);
+const uploading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
 const quickOpen = ref(false);
@@ -257,10 +288,56 @@ const catalog = ref({ groups: [], connectors: [] });
 const prefs = loadPrefs("datasources", { q: "", kind: "", pageSize: 10 });
 const q = ref(prefs.q);
 const kind = ref(prefs.kind);
+const list = usePagedList({
+  pageSize: prefs.pageSize || 20,
+  immediate: false,
+  filters: () => ({ q: q.value.trim(), kind: kind.value }),
+  fetcher: ({ page, page_size, q: needle, kind: value }) => {
+    const params = new URLSearchParams({
+      page: String(page), page_size: String(page_size),
+    });
+    if (needle) params.set("q", needle);
+    if (value) params.set("kind", value);
+    return api.get(`/datasources/page?${params.toString()}`);
+  },
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize, schedule,
+} = list;
+watch([q, kind], () => schedule(true));
 const canEdit = canWrite();
+
+function rowActions(row) {
+  const items = [];
+  if (canEdit) items.push({ key: "edit", label: t("ds.edit") });
+  if (capability(row, "metadata")) {
+    items.push({ key: "sync", label: t("ds.sync") },
+               { key: "tables", label: t("ds.tablesButton") });
+  }
+  items.push({ key: "health", label: t("ds.health") });
+  if (canEdit) items.push({ key: "limits", label: t("ds.limits") });
+  if (canEdit && row.kind === "trino") {
+    items.push({ key: "maintain", label: t("ds.maintain") });
+  }
+  if (canEdit) {
+    items.push({ divider: true },
+               { key: "delete", label: t("ds.delete"), danger: true });
+  }
+  return items;
+}
+
+function onRowCommand(row, command) {
+  if (command === "edit") openEdit(row);
+  else if (command === "sync") sync(row);
+  else if (command === "tables") showTables(row);
+  else if (command === "health") openHealth(row);
+  else if (command === "limits") openLimits(row);
+  else if (command === "maintain") openMaintain(row);
+  else if (command === "delete") remove(row);
+}
 const route = useRoute();
-const page = ref(1);
-const pageSize = ref(prefs.pageSize);
 const form = reactive({ name: "", kind: "postgres", values: {},
                         autoSync: 0 });
 const healthOpen = ref(false);
@@ -276,6 +353,19 @@ const maintainOpen = ref(false);
 const maintain = reactive({ datasource_id: 0, schema: "", tables: "",
                             optimize: true, expire: true, retention: "7d",
                             running: false, results: [] });
+const retentionNumber = computed(() => parseInt(maintain.retention, 10) || 7);
+const retentionUnit = computed({
+  get() {
+    return (maintain.retention || "7d").replace(/^\d+/, "") || "d";
+  },
+  set(unit) {
+    maintain.retention = `${retentionNumber.value}${unit}`;
+  },
+});
+
+function setRetentionNumber(value) {
+  maintain.retention = `${value}${retentionUnit.value}`;
+}
 
 watch([q, kind], () => { page.value = 1; });
 watch([q, kind, pageSize], () => savePrefs("datasources", {
@@ -300,17 +390,6 @@ const currentCapabilities = computed(() => {
 });
 const dialogTitle = computed(() =>
   editId.value ? t("ds.editTitle") : t("ds.new"));
-
-const filtered = computed(() =>
-  rows.value.filter((r) => {
-    const hitQ = !q.value ||
-      (r.name + r.kind).toLowerCase().includes(q.value.toLowerCase());
-    const hitK = !kind.value || r.kind === kind.value;
-    return hitQ && hitK;
-  }));
-const paged = computed(() =>
-  filtered.value.slice((page.value - 1) * pageSize.value,
-    page.value * pageSize.value));
 
 function kindLabel(value) {
   return specs.value[value]?.label || value;
@@ -361,6 +440,7 @@ function resetValues(spec, values = {}) {
 function onKindChange() {
   resetValues(currentSpec.value);
   testResult.value = null;
+  if (form.kind === "file") loadFiles();
 }
 
 async function loadCatalog() {
@@ -371,15 +451,42 @@ async function loadCatalog() {
   }
 }
 
-async function load() {
-  loading.value = true;
+async function loadFiles() {
   try {
-    rows.value = await api.get("/datasources");
+    const out = await api.get("/files?page=1&page_size=100");
+    files.value = out.items || out || [];
+  } catch (e) {
+    files.value = [];
+  }
+}
+
+function fileLabel(file) {
+  const size = file.size ? `${(file.size / 1024).toFixed(1)} KB` : "";
+  return size ? `${file.name} · ${size}` : file.name;
+}
+
+async function uploadPicked(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  uploading.value = true;
+  try {
+    const out = await api.upload(file);
+    files.value = [out, ...files.value.filter((item) => item.id !== out.id)];
+    if (out.path) {
+      form.values.path = out.path;
+    } else {
+      ElMessage.warning(t("ds.fileBackendNoPath"));
+    }
   } catch (e) {
     ElMessage.error(errMsg(e));
   } finally {
-    loading.value = false;
+    uploading.value = false;
   }
+}
+
+function load() {
+  return loadPage();
 }
 
 function openCreate() {
@@ -398,6 +505,7 @@ function openEdit(row) {
   resetValues(currentSpec.value, row.config || {});
   form.autoSync = row.auto_sync_minutes || 0;
   testResult.value = null;
+  if (row.kind === "file") loadFiles();
   dialog.value = true;
 }
 
@@ -620,18 +728,18 @@ onMounted(() => { if (route.query.new && canEdit) openCreate(); });
   align-items: center;
   gap: 8px;
 }
+.runs-sub { margin: 0 0 12px; color: var(--odf-muted); font-size: var(--text-xs); }
 .card {
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--odf-rule-soft);
 }
 .pager {
   display: flex;
   justify-content: flex-end;
   margin-top: 10px;
 }
-.mono { font-family: var(--odf-mono); font-size: 12px; color: #475569; }
+.mono { font-family: var(--odf-mono); font-size: var(--text-xs); color: var(--odf-ink); }
 .cap-tag { margin-left: 6px; }
-.hint { color: #64748b; font-size: 12px; margin-top: 4px; }
 .cap-row {
   display: flex;
   align-items: center;
@@ -639,7 +747,7 @@ onMounted(() => { if (route.query.new && canEdit) openCreate(); });
   flex-wrap: wrap;
   margin: 4px 0 14px 100px;
 }
-.cap-label { color: #64748b; font-size: 12px; margin-right: 4px; }
+.cap-label { color: var(--odf-muted); font-size: var(--text-xs); margin-right: 4px; }
 .test-row {
   display: flex;
   align-items: center;
@@ -648,9 +756,31 @@ onMounted(() => { if (route.query.new && canEdit) openCreate(); });
   flex-wrap: wrap;
 }
 .test-error {
-  color: #b91c1c;
-  font-size: 12px;
+  color: var(--odf-red);
+  font-size: var(--text-xs);
   max-width: 360px;
   word-break: break-all;
+}
+</style>
+
+
+<style>
+.ds-dialog { max-height: 92vh; }
+.ds-dialog .el-dialog__body {
+  max-height: calc(92vh - 190px);
+  overflow-y: auto;
+}
+.ds-dialog .el-dialog__footer {
+  border-top: 1px solid var(--odf-rule-soft);
+  padding-top: 12px;
+}
+.ds-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.ds-fields .wide { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .ds-fields { grid-template-columns: 1fr; }
 }
 </style>

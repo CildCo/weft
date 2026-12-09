@@ -22,6 +22,12 @@ class RunPolicyIn(BaseModel):
     max_duration_seconds: int = 0
 
 
+class SchedulePreviewIn(BaseModel):
+    cron: str
+    count: int = 5
+    timezone: str | None = None
+
+
 def _value_error(e):
     msg = str(e)
     raise HTTPException(404 if "not found" in msg else 400, msg)
@@ -57,6 +63,19 @@ def schedules(s: Session = Depends(get_session),
     return service.schedules(s, claims["project_id"])
 
 
+@router.post("/ops/schedule-preview")
+def schedule_preview(body: SchedulePreviewIn,
+                     claims: dict = Depends(require_user)):
+    from zoneinfo import ZoneInfo
+    from odf.services.scheduler import next_run_times
+    try:
+        tz = ZoneInfo(body.timezone) if body.timezone else None
+        runs = next_run_times(body.cron, min(max(body.count, 1), 10), tz)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return {"valid": True, "runs": [run.isoformat() for run in runs]}
+
+
 @router.get("/ops/run-policies")
 def run_policies(s: Session = Depends(get_session),
                  claims: dict = Depends(require_user)):
@@ -78,19 +97,22 @@ def update_run_policy(asset_id: int, body: RunPolicyIn,
 
 @router.get("/ops/jobs")
 
-def jobs(status: str | None = None, limit: int = 50,
+def jobs(status: str | None = None, limit: int = 50, page: int = 1,
+         page_size: int = 20,
          s: Session = Depends(get_session),
          claims: dict = Depends(require_user)):
-    return service.list_jobs(s, claims["project_id"], status, limit)
+    return service.list_jobs(s, claims["project_id"], status, limit,
+                             page, page_size)
 
 
 @router.get("/ops/dead-letters")
 def dead_letters(asset_type: str | None = None,
                  since: datetime | None = None, limit: int = 100,
+                 page: int = 1, page_size: int = 20,
                  s: Session = Depends(get_session),
                  claims: dict = Depends(require_user)):
     return service.dead_letters(s, claims["project_id"], asset_type,
-                                since, limit)
+                                since, limit, page, page_size)
 
 
 @router.post("/ops/dead-letters/replay")
@@ -145,9 +167,11 @@ def cancel(job_id: int, s: Session = Depends(get_session),
 
 @router.get("/ops/alerts")
 def alerts(status: str | None = None, severity: str | None = None,
+           page: int = 1, page_size: int = 20,
            s: Session = Depends(get_session),
            claims: dict = Depends(require_user)):
-    return service.list_alerts(s, claims["project_id"], status, severity)
+    return service.list_alerts(s, claims["project_id"], status, severity,
+                               page, page_size)
 
 
 @router.post("/ops/alerts/{alert_id}/ack")
@@ -187,6 +211,7 @@ def dependency_status(hours: int = 24, limit: int = 50,
 @router.get("/ops/audit")
 def audit(actor: str | None = None, action: str | None = None,
           q: str | None = None, limit: int = 100,
+          page: int = 1, page_size: int = 50,
           s: Session = Depends(get_session),
           claims: dict = Depends(require_admin)):
-    return service.search_audit(s, actor, action, q, limit)
+    return service.search_audit(s, actor, action, q, limit, page, page_size)

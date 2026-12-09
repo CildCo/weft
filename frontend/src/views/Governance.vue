@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <list-page bare name="governance">
     <page-header icon="catalog" :title="t('gov.title')"
                  :intro="t('gov.intro')" />
     <el-tabs v-model="tab">
@@ -13,7 +13,7 @@
             {{ t("common.refresh") }}
           </el-button>
         </div>
-        <el-card shadow="never">
+        <section-card flush>
           <el-table :data="domains" size="small" v-loading="loading">
             <el-table-column prop="name" :label="t('gov.name')"
                              min-width="180" />
@@ -21,7 +21,7 @@
                              width="150" />
             <el-table-column prop="description" :label="t('gov.description')"
                              min-width="280" show-overflow-tooltip />
-            <el-table-column :label="t('gov.actions')" width="150">
+            <el-table-column class-name="actions-cell" :label="t('gov.actions')" width="150">
               <template #default="{ row }">
                 <el-button link @click="openDomain(row)">
                   {{ t("gov.edit") }}
@@ -33,9 +33,10 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!loading && !domains.length"
-                    :description="t('gov.emptyDomains')" />
-        </el-card>
+          <empty-state v-if="!loading && !domains.length"
+                       :title="t('gov.emptyDomains')"
+                       :description="t('gov.emptyDomainsHint')" />
+        </section-card>
       </el-tab-pane>
 
       <el-tab-pane :label="t('gov.terms')" name="terms">
@@ -51,7 +52,7 @@
             {{ t("common.refresh") }}
           </el-button>
         </div>
-        <el-card shadow="never">
+        <section-card flush>
           <el-table :data="terms" size="small" v-loading="loading">
             <el-table-column prop="term" :label="t('gov.term')"
                              min-width="160" />
@@ -61,7 +62,7 @@
                              min-width="300" show-overflow-tooltip />
             <el-table-column prop="owner" :label="t('gov.owner')"
                              width="140" />
-            <el-table-column :label="t('gov.actions')" width="150">
+            <el-table-column class-name="actions-cell" :label="t('gov.actions')" width="150">
               <template #default="{ row }">
                 <el-button link @click="openTerm(row)">
                   {{ t("gov.edit") }}
@@ -73,9 +74,14 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!loading && !terms.length"
-                    :description="t('gov.emptyTerms')" />
-        </el-card>
+          <table-pager :page="termsPage" :page-size="termsPageSize"
+                       :total="termsTotal"
+                       @update:page="changeTermsPage"
+                       @update:page-size="changeTermsPageSize" />
+          <empty-state v-if="!loading && !terms.length"
+                       :title="t('gov.emptyTerms')"
+                       :description="t('gov.emptyTermsHint')" />
+        </section-card>
       </el-tab-pane>
       <el-tab-pane :label="t('gov.standards')" name="standards">
         <div class="toolbar">
@@ -87,7 +93,7 @@
             {{ t("common.refresh") }}
           </el-button>
         </div>
-        <el-card shadow="never">
+        <section-card flush>
           <el-table :data="standards" size="small"
                     v-loading="standardLoading">
             <el-table-column prop="code" :label="t('gov.standardCode')"
@@ -97,7 +103,7 @@
             <el-table-column prop="description"
                              :label="t('gov.description')" min-width="320"
                              show-overflow-tooltip />
-            <el-table-column :label="t('gov.actions')" width="150">
+            <el-table-column class-name="actions-cell" :label="t('gov.actions')" width="150">
               <template #default="{ row }">
                 <el-button link @click="openStandard(row)">
                   {{ t("gov.edit") }}
@@ -109,9 +115,10 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!standardLoading && !standards.length"
-                    :description="t('gov.emptyStandards')" />
-        </el-card>
+          <empty-state v-if="!standardLoading && !standards.length"
+                       :title="t('gov.emptyStandards')"
+                       :description="t('gov.emptyStandardsHint')" />
+        </section-card>
       </el-tab-pane>
       <el-tab-pane :label="t('gov.contracts')" name="contracts">
         <div class="toolbar">
@@ -121,7 +128,7 @@
             {{ t("common.refresh") }}
           </el-button>
         </div>
-        <el-card shadow="never">
+        <section-card flush>
           <el-table :data="contracts" size="small" v-loading="loading">
             <el-table-column :label="t('gov.asset')" min-width="220">
               <template #default="{ row }">
@@ -155,7 +162,7 @@
                            @change="setContract(row, { allow_extra: !$event })" />
               </template>
             </el-table-column>
-            <el-table-column :label="t('gov.actions')" width="380">
+            <el-table-column class-name="actions-cell" :label="t('gov.actions')" width="380">
               <template #default="{ row }">
                 <el-button link @click="checkContract(row)">
                   {{ t("gov.check") }}
@@ -173,15 +180,20 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!loading && !contracts.length"
-                    :description="t('gov.emptyContracts')" />
-        </el-card>
+          <table-pager :page="contractsPage" :page-size="contractsPageSize"
+                       :total="contractsTotal"
+                       @update:page="changeContractsPage"
+                       @update:page-size="changeContractsPageSize" />
+          <empty-state v-if="!loading && !contracts.length"
+                       :title="t('gov.emptyContracts')"
+                       :description="t('gov.emptyContractsHint')" />
+        </section-card>
       </el-tab-pane>
     </el-tabs>
 
     <el-dialog v-model="domainOpen" :title="domainForm.id
                  ? t('gov.edit') : t('gov.newDomain')" width="480px">
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item :label="t('gov.name')" required>
           <el-input v-model="domainForm.name" />
         </el-form-item>
@@ -205,7 +217,7 @@
 
     <el-dialog v-model="termOpen" :title="termForm.id
                  ? t('gov.edit') : t('gov.newTerm')" width="500px">
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item :label="t('gov.term')" required>
           <el-input v-model="termForm.term" />
         </el-form-item>
@@ -264,7 +276,7 @@
     <el-dialog v-model="standardOpen" :title="standardForm.id
                ? t('gov.editStandard') : t('gov.newStandard')"
                width="500px">
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item :label="t('gov.standardCode')" required>
           <el-input v-model="standardForm.code" placeholder="STD-001" />
         </el-form-item>
@@ -287,7 +299,7 @@
 
     <el-dialog v-model="freshOpen" :title="t('gov.contractSettings')"
                width="500px">
-      <el-form label-width="120px">
+      <el-form label-width="96px">
         <el-form-item :label="t('gov.freshnessColumn')">
           <el-input v-model="freshForm.column"
                     :placeholder="t('gov.freshnessColumnHint')" />
@@ -297,35 +309,12 @@
                            :max="8760" />
         </el-form-item>
         <el-form-item :label="t('gov.schedule')">
-          <el-input v-model="freshForm.schedule"
-                    placeholder="0 0 6 * * *" />
+          <cron-builder v-model="freshForm.schedule" />
         </el-form-item>
       </el-form>
       <el-divider>{{ t("gov.qualityChecks") }}</el-divider>
-      <div v-for="(check, i) in freshForm.quality" :key="i"
-           class="quality-row">
-        <el-select v-model="check.kind" size="small" style="width: 132px">
-          <el-option v-for="kind in qualityKinds" :key="kind" :value="kind"
-                     :label="kind" />
-        </el-select>
-        <template v-if="check.kind !== 'sql'">
-          <el-input v-model="check.column" size="small" style="width: 100px"
-                    :placeholder="t('gov.qualityColumn')" />
-          <el-input v-if="check.kind === 'accepted_values'"
-                    v-model="check.valuesText" size="small"
-                    style="width: 120px" :placeholder="t('tm.values')" />
-          <el-input-number v-if="check.kind === 'max_null_pct'"
-                           v-model="check.max_null_pct" :min="0" :max="100"
-                           size="small" :controls="false" style="width: 80px" />
-        </template>
-        <el-input v-else v-model="check.sql" size="small"
-                  style="width: 200px" :placeholder="t('gov.qualitySql')" />
-        <el-button link type="danger" @click="freshForm.quality.splice(i, 1)"
-                   :aria-label="t('common.remove')">×</el-button>
-      </div>
-      <el-button link type="primary" @click="addQualityCheck">
-        {{ t("gov.addQualityCheck") }}
-      </el-button>
+      <quality-checks :key="freshForm.asset_id"
+                      v-model="freshForm.quality" />
       <p class="muted">{{ t("gov.freshnessHint") }}</p>
       <template #footer>
         <el-button @click="freshOpen = false">{{ t("common.cancel") }}</el-button>
@@ -384,20 +373,29 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
 import { onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
 import { t } from "../i18n";
 import PageHeader from "../components/PageHeader.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import EmptyState from "../components/EmptyState.vue";
+import QualityChecks from "../components/governance/QualityChecks.vue";
+import CronBuilder from "../components/CronBuilder.vue";
 
 const tab = ref("domains");
 const canEdit = canWrite();
 const domains = ref([]);
 const terms = ref([]);
+const termsPage = ref(1);
+const termsPageSize = ref(20);
+const termsTotal = ref(0);
 const standards = ref([]);
 const standardLoading = ref(false);
 const standardOpen = ref(false);
@@ -418,18 +416,14 @@ const domainForm = reactive({ id: null, name: "", owner: "",
 const termForm = reactive({ id: null, term: "", definition: "",
                             domain_id: null, owner: "" });
 const contracts = ref([]);
+const contractsPage = ref(1);
+const contractsPageSize = ref(20);
+const contractsTotal = ref(0);
 const contractOpen = ref(false);
 const contractResult = ref({});
 const freshOpen = ref(false);
 const freshForm = reactive({ asset_id: null, column: "", max_hours: 24,
                             schedule: "", quality: [] });
-const qualityKinds = ["not_null", "unique", "accepted_values",
-                      "max_null_pct", "sql"];
-
-function addQualityCheck() {
-  freshForm.quality.push({ kind: "not_null", column: "", valuesText: "",
-                           max_null_pct: 10, sql: "" });
-}
 const checkOpen = ref(false);
 const checkRows = ref([]);
 
@@ -451,13 +445,28 @@ async function openChecks(row) {
 async function loadContracts() {
   loading.value = true;
   try {
-    contracts.value = (await api.get(
-      "/governance/contracts?include_missing=true")).items || [];
+    const out = await api.get(
+      `/governance/contracts?include_missing=true` +
+      `&page=${contractsPage.value}` +
+      `&page_size=${contractsPageSize.value}`);
+    contracts.value = out.items || [];
+    contractsTotal.value = out.total || 0;
   } catch (e) {
     ElMessage.error(errMsg(e));
   } finally {
     loading.value = false;
   }
+}
+
+function changeContractsPage(next) {
+  contractsPage.value = next;
+  loadContracts();
+}
+
+function changeContractsPageSize(next) {
+  contractsPageSize.value = next;
+  contractsPage.value = 1;
+  loadContracts();
 }
 
 async function checkContract(row) {
@@ -485,13 +494,7 @@ function openFreshness(row) {
   freshForm.column = (row.freshness && row.freshness.column) || "";
   freshForm.max_hours = (row.freshness && row.freshness.max_hours) || 24;
   freshForm.schedule = row.schedule || "";
-  freshForm.quality = (row.quality || []).map((check) => ({
-    kind: check.kind || "not_null",
-    column: check.column || "",
-    valuesText: (check.values || []).join(","),
-    max_null_pct: check.max_null_pct ?? 10,
-    sql: check.sql || "",
-  }));
+  freshForm.quality = row.quality || [];
   freshOpen.value = true;
 }
 
@@ -502,20 +505,7 @@ async function saveFreshness() {
       ? { column: freshForm.column.trim(),
           max_hours: freshForm.max_hours }
       : {};
-    const quality = freshForm.quality.map((check) => {
-      if (check.kind === "sql") {
-        return { kind: "sql", sql: check.sql };
-      }
-      const out = { kind: check.kind, column: check.column };
-      if (check.kind === "accepted_values") {
-        out.values = String(check.valuesText || "").split(",")
-          .map((item) => item.trim()).filter(Boolean);
-      }
-      if (check.kind === "max_null_pct") {
-        out.max_null_pct = check.max_null_pct ?? 0;
-      }
-      return out;
-    });
+    const quality = freshForm.quality || [];
     await api.patch(`/assets/${freshForm.asset_id}/contract`, {
       freshness,
       schedule: freshForm.schedule.trim(),
@@ -543,17 +533,35 @@ async function setContract(row, patch) {
 
 watch(tab, (name) => {
   if (name === "contracts") loadContracts();
+  else if (name === "terms") loadTerms().catch(
+    (e) => ElMessage.error(errMsg(e)));
 });
+
+async function loadTerms() {
+  const out = await api.get(
+    `/governance/terms?page=${termsPage.value}` +
+    `&page_size=${termsPageSize.value}`);
+  terms.value = out.items || [];
+  termsTotal.value = out.total || 0;
+}
+
+function changeTermsPage(next) {
+  termsPage.value = next;
+  loadTerms().catch((e) => ElMessage.error(errMsg(e)));
+}
+
+function changeTermsPageSize(next) {
+  termsPageSize.value = next;
+  termsPage.value = 1;
+  loadTerms().catch((e) => ElMessage.error(errMsg(e)));
+}
 
 async function load() {
   loading.value = true;
   try {
-    const [d, g] = await Promise.all([
-      api.get("/governance/domains"),
-      api.get("/governance/terms"),
-    ]);
-    domains.value = d.items || [];
-    terms.value = g.items || [];
+    const domainsOut = await api.get("/governance/domains");
+    domains.value = domainsOut.items || [];
+    await loadTerms();
   } catch (e) {
     ElMessage.error(errMsg(e));
   } finally {
@@ -729,8 +737,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
 .spacer { flex: 1; }
-.hint { font-size: 12px; color: #6b7280; }
-.muted { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+.muted { font-size: var(--text-xs); color: var(--odf-muted); margin-top: 2px; }
 </style>

@@ -70,11 +70,18 @@ def contract_list(session, project_id, include_missing=False):
 
 
 @router.get("/governance/contracts")
-def contracts(include_missing: bool = False,
+def contracts(include_missing: bool = False, page: int | None = None,
+              page_size: int = 20,
               s: Session = Depends(get_session),
               claims: dict = Depends(require_user)):
-    return {"items": contract_list(s, claims["project_id"],
-                                   include_missing)}
+    rows = contract_list(s, claims["project_id"], include_missing)
+    if page is None:
+        return {"items": rows}
+    from odf.services.pagination import envelope, limits
+    page, page_size = limits(page, page_size)
+    start = (page - 1) * page_size
+    return envelope(rows[start:start + page_size], len(rows),
+                    page, page_size)
 
 
 @router.post("/assets/{asset_id}/contract/check")
@@ -164,10 +171,15 @@ def _term(session, row):
 
 
 @router.get("/governance/domains")
-def domains(s: Session = Depends(get_session),
+def domains(page: int | None = None, page_size: int = 20,
+            q: str | None = None,
+            s: Session = Depends(get_session),
             claims: dict = Depends(require_user)):
-    return {"items": [_domain(row) for row in
-                      list_domains(s, claims["project_id"])]}
+    out = list_domains(s, claims["project_id"], page, page_size, q)
+    if isinstance(out, dict):
+        out["items"] = [_domain(row) for row in out["items"]]
+        return out
+    return {"items": [_domain(row) for row in out]}
 
 
 @router.post("/governance/domains")
@@ -209,10 +221,15 @@ def remove_domain(domain_id: int, s: Session = Depends(get_session),
 
 
 @router.get("/governance/terms")
-def terms(domain_id: int | None = None, s: Session = Depends(get_session),
+def terms(domain_id: int | None = None, page: int | None = None,
+          page_size: int = 20, q: str | None = None,
+          s: Session = Depends(get_session),
           claims: dict = Depends(require_user)):
-    return {"items": [_term(s, row) for row in
-                      list_terms(s, claims["project_id"], domain_id)]}
+    out = list_terms(s, claims["project_id"], domain_id, page, page_size, q)
+    if isinstance(out, dict):
+        out["items"] = [_term(s, row) for row in out["items"]]
+        return out
+    return {"items": [_term(s, row) for row in out]}
 
 
 @router.post("/governance/terms")

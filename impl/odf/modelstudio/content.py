@@ -142,7 +142,9 @@ def validate_dataset(session, content, project_id):
         if item.get("agg"):
             return [_err("query.select",
                          "dataset select does not support aggregates")]
-        names.append(item.get("as") or item.get("column"))
+        ref = item.get("column")
+        column = ref.split(".", 1)[-1] if isinstance(ref, str) else ref
+        names.append(item.get("as") or column)
     if len(names) != len(set(names)):
         return [_err("query.select", "duplicate output column")]
     return []
@@ -171,7 +173,9 @@ def dataset_output_columns(content):
     query = content.get("query") or {}
     for item in query.get("select") or []:
         if isinstance(item, dict):
-            out.append(item.get("as") or item.get("column"))
+            ref = item.get("column")
+            column = ref.split(".", 1)[-1] if isinstance(ref, str) else ref
+            out.append(item.get("as") or column)
     return out
 
 

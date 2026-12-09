@@ -28,15 +28,15 @@ defineProps({
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: #fff;
-  border: 1px solid #dbe3ee;
+  background: var(--odf-surface);
+  border: 1px solid var(--odf-accent-soft);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
-  font-size: 12px;
-  color: #0f172a;
+  font-size: var(--text-xs);
+  color: var(--odf-ink);
 }
-.graph-node.active { border-color: #1d4ed8; box-shadow: 0 0 0 2px #eff4ff; }
-.graph-node.highlight { border-color: #2563eb; border-width: 2px; }
+.graph-node.active { border-color: var(--odf-accent); box-shadow: 0 0 0 2px var(--odf-accent-soft); }
+.graph-node.highlight { border-color: var(--odf-accent); border-width: 2px; }
 .text { min-width: 0; }
 .name {
   font-weight: 600;
@@ -45,8 +45,8 @@ defineProps({
   text-overflow: ellipsis;
 }
 .sub {
-  color: #94a3b8;
-  font-size: 11px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;

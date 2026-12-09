@@ -1,10 +1,10 @@
 <template>
-  <div class="page">
+  <page-shell archetype="form" name="product-editor">
     <div class="head">
       <el-button link @click="$router.push('/data-products')"
                  :aria-label="t('common.back')">←</el-button>
       <el-input v-model="name" size="small" style="width: 240px"
-                @change="rename" />
+                :aria-label="t('product.name')" @change="rename" />
       <el-tag size="small" :type="published ? 'success' : 'info'">
         {{ published ? t("product.published") : t("product.draft") }}
       </el-tag>
@@ -28,7 +28,7 @@
 
     <div class="body">
       <el-card shadow="never" class="meta-card">
-        <el-form label-width="90px" size="small">
+        <el-form label-width="96px" size="small">
           <el-form-item :label="t('product.summary')">
             <el-input v-model="content.summary" type="textarea" :rows="4" />
           </el-form-item>
@@ -39,7 +39,8 @@
             <el-input v-model="content.sla" />
           </el-form-item>
           <el-form-item :label="t('product.terms')">
-            <el-input v-model="termsText" :placeholder="t('product.termsHint')" />
+            <tags-field v-model="termsText"
+                        :placeholder="t('product.termsHint')" />
           </el-form-item>
         </el-form>
       </el-card>
@@ -82,10 +83,12 @@
         <el-table-column prop="created_by" :label="t('aedit.createdBy')" />
       </el-table>
     </el-drawer>
-  </div>
+  </page-shell>
 </template>
 
 <script setup>
+import PageShell from "../components/shell/PageShell.vue";
+import TagsField from "../components/ui/TagsField.vue";
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
@@ -231,9 +234,9 @@ onMounted(load);
 .head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .spacer { flex: 1; }
 .body { display: grid; grid-template-columns: 340px 1fr; gap: 14px; }
-.meta-card, .assets-card { border-radius: 10px; }
+.meta-card, .assets-card { border-radius: var(--radius-md); }
 .assets-head { display: flex; align-items: center; justify-content: space-between; }
-.muted { color: #64748b; font-size: 11px; }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 @media (max-width: 1100px) {
   .body { grid-template-columns: 1fr; }
 }

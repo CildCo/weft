@@ -1,19 +1,28 @@
 <template>
-  <div class="page">
-    <page-header icon="cdc" :title="t('menu.cdc')" :intro="t('cdc.intro')" />
-    <div class="toolbar">
-      <el-select v-model="status" clearable :placeholder="t('cdc.allStatus')" style="width: 140px">
+  <list-page bare name="cdc">
+    <page-header icon="cdc" :title="t('menu.cdc')" :intro="t('cdc.intro')">
+      <template #actions>
+        <el-button v-if="canEdit" size="small" type="primary"
+                   @click="openCreate">{{ t("cdc.newSource") }}</el-button>
+      </template>
+    </page-header>
+    <filter-bar>
+      <el-select v-model="status" clearable
+                 :aria-label="t('cdc.allStatus')"
+                 :placeholder="t('cdc.allStatus')" style="width: 140px">
         <el-option value="running" :label="t('cdc.running')" />
         <el-option value="paused" :label="t('cdc.paused')" />
         <el-option value="failed" :label="t('cdc.failed')" />
       </el-select>
-      <div class="spacer" />
-      <el-button v-if="canEdit" type="primary" @click="openCreate">{{ t("cdc.newSource") }}</el-button>
-      <el-button :loading="loading" @click="load">{{ t("cdc.refresh") }}</el-button>
-    </div>
+      <template #actions>
+        <el-button size="small" :loading="loading" @click="load">
+          {{ t("cdc.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card class="card" shadow="never">
-      <el-table :data="filtered" size="small" v-loading="loading"
+    <section-card flush>
+      <el-table :data="rows" size="small" v-loading="loading"
                 @row-click="openDetail" row-class-name="clickable">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column :label="t('cdc.name')" min-width="200">
@@ -45,32 +54,31 @@
         <el-table-column :label="t('cdc.createdAt')" width="200">
           <template #default="{ row }">{{ fmtDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('cdc.actions')" width="300" fixed="right">
+        <el-table-column class-name="actions-cell" :label="t('cdc.actions')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link @click.stop="openDetail(row)">
               {{ t("cdc.viewDetail") }}
             </el-button>
-            <el-button v-if="canEdit" link type="primary"
-                       @click.stop="openPipeline(row)">
-              {{ t("cdc.makePipeline") }}
-            </el-button>
-            <el-button v-if="canEdit" link @click.stop="toggle(row)">
-              {{ row.status === "paused" ? t("cdc.resume") : t("cdc.pause") }}
-            </el-button>
-            <el-button link @click.stop="refreshOne(row)">{{ t("cdc.refreshStatus") }}</el-button>
-            <el-button v-if="canEdit" link type="danger" @click.stop="remove(row)">{{ t("cdc.delete") }}</el-button>
+            <span @click.stop>
+              <action-menu :items="rowActions(row)"
+                           @command="onRowCommand(row, $event)" />
+            </span>
           </template>
         </el-table-column>
       </el-table>
-      <empty-state v-if="!loading && !filtered.length"
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
+      <empty-state v-if="!loading && !rows.length"
                    :title="t('cdc.empty')"
                    :description="t('cdc.intro')"
                    :action-text="canEdit ? t('cdc.newSource') : ''"
                    @action="openCreate" />
-    </el-card>
+    </section-card>
 
     <el-dialog v-model="dialog" :title="t('cdc.newSource')" width="560px">
       <el-form label-width="96px">
+        <form-section :title="t('cdc.sectionBasic')">
         <el-form-item :label="t('cdc.name')" required>
           <el-input v-model="form.name" :placeholder="t('cdc.namePlaceholder')" />
         </el-form-item>
@@ -83,8 +91,10 @@
             <el-option value="mssql" label="SQL Server" />
           </el-select>
         </el-form-item>
+        </form-section>
+        <form-section :title="t('cdc.sectionConnection')">
         <el-form-item :label="t('cdc.host')" required>
-          <el-input v-model="form.host" placeholder="cdc-postgres.stream.svc" />
+          <el-input v-model="form.host" placeholder="postgres.example.com" />
         </el-form-item>
         <el-form-item :label="t('cdc.port')">
           <el-input-number v-model="form.port" :min="1" :max="65535" />
@@ -98,11 +108,13 @@
         <el-form-item :label="t('cdc.password')" required>
           <el-input v-model="form.password" type="password" show-password />
         </el-form-item>
+        </form-section>
+        <form-section :title="t('cdc.sectionOutput')">
         <el-form-item label="Schema">
-          <el-input v-model="form.schema_list" :placeholder="schemaHint" />
+          <tags-field v-model="form.schema_list" :placeholder="schemaHint" />
         </el-form-item>
         <el-form-item :label="t('cdc.table')">
-          <el-input v-model="form.table_list" :placeholder="tableHint" />
+          <tags-field v-model="form.table_list" :placeholder="tableHint" />
         </el-form-item>
         <el-form-item :label="t('cdc.kafkaBootstrap')">
           <el-input v-model="form.kafka_bootstrap" placeholder="kafka:9092" />
@@ -110,6 +122,7 @@
         <el-form-item :label="t('cdc.topicPrefix')">
           <el-input v-model="form.topic_prefix" placeholder="odf" />
         </el-form-item>
+        </form-section>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">{{ t("cdc.cancel") }}</el-button>
@@ -119,7 +132,7 @@
 
     <el-dialog v-model="pipelineOpen" :title="t('cdc.makePipeline')"
                width="560px">
-      <el-form label-width="110px">
+      <el-form label-width="96px">
         <el-form-item :label="t('cdc.source')">
           <b>{{ pipelineForm.source_name }}</b>
         </el-form-item>
@@ -205,8 +218,8 @@
 
       <h4>{{ t("cdc.editTables") }}</h4>
       <div class="tables-row">
-        <el-input v-model="tablesText"
-                  placeholder="public.events,public.orders" />
+        <tags-field v-model="tablesText" style="flex: 1"
+                    placeholder="public.events,public.orders" />
         <el-button type="primary" :loading="savingTables"
                    @click="saveTables">{{ t("cdc.save") }}</el-button>
       </div>
@@ -219,10 +232,11 @@
         </el-button>
       </div>
     </el-drawer>
-  </div>
+  </list-page>
 </template>
 
 <script setup>
+import ListPage from "../components/ui/ListPage.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -231,14 +245,55 @@ import { fmtDate, t } from "../i18n";
 import EmptyState from "../components/EmptyState.vue";
 import EntityIcon from "../components/EntityIcon.vue";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import FormSection from "../components/ui/FormSection.vue";
 import StatusDot from "../components/StatusDot.vue";
+import TagsField from "../components/ui/TagsField.vue";
 
-const rows = ref([]);
+const status = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ status: status.value }),
+  fetcher: ({ page, page_size, status: state }) =>
+    api.get(`/cdc/sources?page=${page}&page_size=${page_size}` +
+            (state ? `&status=${encodeURIComponent(state)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize,
+} = list;
 const canEdit = canWrite();
-const loading = ref(false);
+
+function rowActions(row) {
+  const items = [];
+  if (canEdit) {
+    items.push({ key: "pipeline", label: t("cdc.makePipeline") },
+               { key: "toggle",
+                 label: row.status === "paused"
+                   ? t("cdc.resume") : t("cdc.pause") });
+  }
+  items.push({ key: "refresh", label: t("cdc.refreshStatus") });
+  if (canEdit) {
+    items.push({ divider: true },
+               { key: "delete", label: t("cdc.delete"), danger: true });
+  }
+  return items;
+}
+
+function onRowCommand(row, command) {
+  if (command === "pipeline") openPipeline(row);
+  else if (command === "toggle") toggle(row);
+  else if (command === "refresh") refreshOne(row);
+  else if (command === "delete") remove(row);
+}
 const saving = ref(false);
 const dialog = ref(false);
-const status = ref("");
 const detailOpen = ref(false);
 const detail = ref({});
 const detailLoading = ref(false);
@@ -303,7 +358,7 @@ async function createPipeline() {
 }
 
 const blank = () => ({
-  engine: "postgres", name: "", host: "cdc-postgres.stream.svc", port: 5432,
+  engine: "postgres", name: "", host: "postgres.example.com", port: 5432,
   database: "cdc", user: "cdc", password: "",
   schema_list: "public", table_list: "", topic_prefix: "odf",
   kafka_bootstrap: "kafka:9092",
@@ -328,9 +383,6 @@ function onEngine(value) {
 }
 const form = reactive(blank());
 
-const filtered = computed(() =>
-  rows.value.filter((r) => !status.value || r.status === status.value));
-
 function statusLabel(s) {
   return {
     running: t("cdc.running"), paused: t("cdc.paused"),
@@ -344,15 +396,8 @@ function statusType(s) {
     || "info";
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    rows.value = await api.get("/cdc/sources");
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+function load() {
+  return loadPage(true);
 }
 
 function openCreate() {
@@ -456,9 +501,8 @@ onMounted(load);
   align-items: center;
   gap: 8px;
 }
-.card { border-radius: 12px; border: 1px solid #e5e7eb; }
-.mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
-.hint { color: #6b7280; font-size: 12px; }
+.card { border-radius: var(--radius-lg); border: 1px solid var(--odf-rule-soft); }
+.mono { font-family: Consolas, "Courier New", monospace; font-size: var(--text-xs); }
 .tables-row { display: flex; gap: 8px; align-items: center; }
 .drawer-actions { display: flex; gap: 10px; margin-top: 16px; }
 :deep(.clickable) { cursor: pointer; }

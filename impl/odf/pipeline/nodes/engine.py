@@ -10,7 +10,7 @@ WAIT_POLL_S = 2
 _SPARK_KEYS = ("image", "main_application_file", "args", "spark_version",
                "service_account", "driver_cores", "driver_memory",
                "executor_cores", "executor_instances", "executor_memory",
-               "spark_conf", "namespace")
+               "spark_conf", "namespace", "language", "code", "main_class")
 
 
 def job_name(config, asset_id):

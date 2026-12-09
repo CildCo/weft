@@ -10,6 +10,7 @@ from odf.models import Datasource
 from odf.services.audit import write_audit
 from odf.services.auth import (require_approver, require_editor,
                                require_user)
+from odf.services.pagination import envelope, page_query
 from odf.services.datasource import (DatasourceInUse, check_connection,
                                      create_datasource, delete_datasource,
                                      get_dsn, mask_dsn, normalize_dsn,
@@ -105,25 +106,45 @@ def create(body: DsIn, s: Session = Depends(get_session),
     return {"id": ds.id, "name": ds.name, "dsn": mask_dsn(get_dsn(ds))}
 
 
+def _ds_out(d):
+    dsn = get_dsn(d)
+    try:
+        config = masked_config(d.kind, dsn)
+    except Exception:
+        config = {}
+    return {"id": d.id, "name": d.name, "kind": d.kind,
+            "dsn": mask_dsn(dsn), "config": config,
+            "capabilities": capabilities(d.kind),
+            "auto_sync_minutes": d.auto_sync_minutes or 0,
+            "last_sync_at": (d.last_sync_at.isoformat()
+                             if d.last_sync_at else None),
+            "last_sync_status": d.last_sync_status}
+
+
 @router.get("/datasources")
 def list_ds(s: Session = Depends(get_session),
             claims: dict = Depends(require_user)):
-    rows = []
-    for d in (s.query(Datasource)
-              .filter_by(project_id=claims["project_id"]).all()):
-        dsn = get_dsn(d)
-        try:
-            config = masked_config(d.kind, dsn)
-        except Exception:
-            config = {}
-        rows.append({"id": d.id, "name": d.name, "kind": d.kind,
-                     "dsn": mask_dsn(dsn), "config": config,
-                     "capabilities": capabilities(d.kind),
-                     "auto_sync_minutes": d.auto_sync_minutes or 0,
-                     "last_sync_at": (d.last_sync_at.isoformat()
-                                      if d.last_sync_at else None),
-                     "last_sync_status": d.last_sync_status})
-    return rows
+    return [_ds_out(d) for d in
+            s.query(Datasource)
+            .filter_by(project_id=claims["project_id"]).all()]
+
+
+@router.get("/datasources/page")
+def list_ds_page(page: int = 1, page_size: int = 20, q: str | None = None,
+                 kind: str | None = None,
+                 s: Session = Depends(get_session),
+                 claims: dict = Depends(require_user)):
+    from sqlalchemy import or_
+    query = s.query(Datasource).filter_by(project_id=claims["project_id"])
+    if q:
+        like = "%%%s%%" % q
+        query = query.filter(or_(Datasource.name.ilike(like),
+                                 Datasource.kind.ilike(like)))
+    if kind:
+        query = query.filter(Datasource.kind == kind)
+    rows, total, page, page_size = page_query(
+        query.order_by(Datasource.id), page, page_size)
+    return envelope([_ds_out(d) for d in rows], total, page, page_size)
 
 
 @router.put("/datasources/{datasource_id}")

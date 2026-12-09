@@ -44,10 +44,10 @@ defineEmits(["action"]);
   gap: 6px;
 }
 .art { margin-bottom: 6px; }
-.title { color: #334155; font-size: 14px; font-weight: 600; }
+.title { color: var(--odf-ink); font-size: var(--text-sm); font-weight: 600; }
 .desc {
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--odf-muted);
+  font-size: var(--text-xs);
   max-width: 420px;
   margin: 0 0 8px;
   line-height: 1.6;

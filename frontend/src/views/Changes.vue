@@ -1,22 +1,24 @@
 <template>
-  <div class="page">
+  <list-page bare name="changes">
     <page-header icon="change" :title="t('menu.changes')"
                  :intro="t('changes.intro')" />
-    <div class="toolbar">
+    <filter-bar>
       <el-select v-model="status" clearable
+                 :aria-label="t('changes.allStatus')"
                  :placeholder="t('changes.allStatus')" style="width: 150px"
                  @change="load">
         <el-option value="proposed" :label="t('changes.statusProposed')" />
         <el-option value="applied" :label="t('changes.statusApplied')" />
         <el-option value="withdrawn" :label="t('changes.statusWithdrawn')" />
       </el-select>
-      <div class="spacer" />
-      <el-button @click="load" :loading="loading">
-        {{ t("changes.refresh") }}
-      </el-button>
-    </div>
+      <template #actions>
+        <el-button size="small" @click="load" :loading="loading">
+          {{ t("changes.refresh") }}
+        </el-button>
+      </template>
+    </filter-bar>
 
-    <el-card class="card" shadow="never">
+    <section-card flush>
       <el-table :data="rows" size="small" v-loading="loading">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="action" :label="t('changes.colAction')"
@@ -43,42 +45,71 @@
         <el-table-column :label="t('changes.colTime')" width="200">
           <template #default="{ row }">{{ fmtDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('changes.colActions')" width="320"
+        <el-table-column class-name="actions-cell" :label="t('changes.colActions')" width="180"
                          fixed="right">
           <template #default="{ row }">
-            <el-button link :disabled="row.status !== 'proposed'" @click="approve(row)">
-              {{ t("changes.approve") }}
-            </el-button>
-            <el-button link :disabled="row.status !== 'proposed'" @click="apply(row)">
-              {{ t("changes.apply") }}
-            </el-button>
-            <el-button link :disabled="row.status !== 'proposed'" @click="approveAndApply(row)">
+            <el-button link :disabled="row.status !== 'proposed'"
+                       @click="approveAndApply(row)">
               {{ t("changes.approveAndApply") }}
             </el-button>
-            <el-button link type="danger" :disabled="row.status !== 'proposed'"
-                       @click="withdraw(row)">
-              {{ t("changes.withdraw") }}
-            </el-button>
+            <action-menu :items="rowActions" @command="onRowCommand(row, $event)" />
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-if="!loading && !rows.length"
-                :description="t('changes.empty')" />
-    </el-card>
+      <table-pager :page="page" :page-size="pageSize" :total="total"
+                   @update:page="setPage"
+                   @update:page-size="setPageSize" />
+      <empty-state v-if="!loading && !rows.length"
+                   :title="t('changes.empty')"
+                   :description="t('changes.emptyHint')"
+                   :action-text="t('changes.emptyAction')"
+                   @action="$router.push('/catalog')" />
+    </section-card>
 
-  </div>
+  </list-page>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import ListPage from "../components/ui/ListPage.vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, errMsg } from "../api";
 import { fmtDate, t } from "../i18n";
 import PageHeader from "../components/PageHeader.vue";
+import FilterBar from "../components/ui/FilterBar.vue";
+import SectionCard from "../components/ui/SectionCard.vue";
+import ActionMenu from "../components/ui/ActionMenu.vue";
+import EmptyState from "../components/EmptyState.vue";
+import TablePager from "../components/ui/TablePager.vue";
+import { usePagedList } from "../composables/usePagedList";
 
-const rows = ref([]);
-const loading = ref(false);
 const status = ref("");
+const list = usePagedList({
+  pageSize: 20,
+  immediate: false,
+  filters: () => ({ status: status.value }),
+  fetcher: ({ page, page_size, status: state }) =>
+    api.get(`/changes?page=${page}&page_size=${page_size}` +
+            (state ? `&status=${encodeURIComponent(state)}` : "")),
+  onError: (error) => ElMessage.error(errMsg(error)),
+});
+const {
+  items: rows, total, page, pageSize, loading,
+  load: loadPage, setPage, setPageSize,
+} = list;
+const rowActions = computed(() => [
+  { key: "approve", label: t("changes.approve") },
+  { key: "apply", label: t("changes.apply") },
+  { divider: true },
+  { key: "withdraw", label: t("changes.withdraw"), danger: true },
+]);
+
+function onRowCommand(row, command) {
+  if (row.status !== "proposed") return;
+  if (command === "approve") approve(row);
+  else if (command === "apply") apply(row);
+  else if (command === "withdraw") withdraw(row);
+}
 const tokens = reactive({});
 
 function actionLabel(a) {
@@ -99,16 +130,8 @@ function actionLabel(a) {
   }[a] || a;
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    const q = status.value ? `?status=${status.value}` : "";
-    rows.value = await api.get("/changes" + q);
-  } catch (e) {
-    ElMessage.error(errMsg(e));
-  } finally {
-    loading.value = false;
-  }
+function load() {
+  return loadPage(true);
 }
 
 function statusType(s) {
@@ -129,7 +152,7 @@ async function withdraw(row) {
       t("changes.withdrawConfirm").replace("{action}", actionLabel(row.action)),
       t("changes.withdrawTitle"), { type: "warning" });
     await api.post(`/changes/${row.id}/withdraw`);
-    await load();
+    await loadPage();
     ElMessage.success(t("changes.withdrawnMsg"));
   } catch (e) {
     if (e !== "cancel") ElMessage.error(errMsg(e));
@@ -155,7 +178,7 @@ async function apply(row) {
   try {
     await api.post(`/changes/${row.id}/apply?approval_token=${encodeURIComponent(token)}`, {});
     delete tokens[row.id];
-    await load();
+    await loadPage();
     ElMessage.success(t("changes.appliedMsg"));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -166,7 +189,7 @@ async function approveAndApply(row) {
   try {
     const a = await api.post(`/changes/${row.id}/approve`, {});
     await api.post(`/changes/${row.id}/apply?approval_token=${encodeURIComponent(a.approval_token)}`, {});
-    await load();
+    await loadPage();
     ElMessage.success(t("changes.approvedAndApplied"));
   } catch (e) {
     ElMessage.error(errMsg(e));
@@ -178,7 +201,7 @@ onMounted(load);
 
 <style scoped>
 .card {
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--odf-rule-soft);
 }
 </style>

@@ -20,6 +20,14 @@
       <el-button v-if="focus" size="small" @click="clearFocus">
         {{ t("line.clearFocus") }}
       </el-button>
+      <el-input v-model="nodeQuery" size="small" clearable
+                style="width: 180px" :placeholder="t('line.searchNode')" />
+      <el-button size="small" :disabled="!matches.length"
+                 @click="focusMatch(matches[0])">{{ t("line.locate") }}</el-button>
+      <el-radio-group v-model="view" size="small">
+        <el-radio-button value="graph">{{ t("line.graph") }}</el-radio-button>
+        <el-radio-button value="table">{{ t("line.table") }}</el-radio-button>
+      </el-radio-group>
       <span v-if="!focus" class="muted">{{ t("line.focusFirst") }}</span>
       <div class="spacer" />
       <el-button size="small" @click="exportJson" :disabled="!data.nodes.length">
@@ -33,10 +41,25 @@
     <div class="meta">
       {{ tr("line.summary", { nodes: data.nodes.length, edges: data.edges.length }) }}
       <span v-if="focus" class="focus-chip">{{ focus }}</span>
+      <span v-if="data.nodes.length > 200" class="muted">
+        · {{ t("line.largeGraph") }}
+      </span>
     </div>
 
-    <graph-canvas :nodes="graphNodes" :edges="data.edges" :height="height"
+    <div v-if="nodeQuery && matches.length" class="matches">
+      <el-button v-for="id in matches.slice(0, 8)" :key="id" link
+                 class="match" @click="focusMatch(id)">{{ id }}</el-button>
+    </div>
+
+    <graph-canvas v-if="view === 'graph'" :nodes="graphNodes"
+                  :edges="data.edges" :height="height"
                   :highlight="focus" @select="selectNode" />
+    <el-table v-else :data="tableNodes" size="small" border
+              max-height="420" @row-click="(row) => focusMatch(row.id)">
+      <el-table-column prop="id" :label="t('line.node')" min-width="220"
+                       show-overflow-tooltip />
+      <el-table-column prop="type" :label="t('line.type')" width="140" />
+    </el-table>
 
     <div class="column-head">
       <b>{{ t("line.columnLineage") }}</b>
@@ -79,6 +102,8 @@ const depth = ref(5);
 const depths = [1, 2, 3, 5, 10];
 const focus = ref(props.focusRef || "");
 const columnFilter = ref("");
+const nodeQuery = ref("");
+const view = ref("graph");
 const loading = ref(false);
 const data = reactive({ nodes: [], edges: [], column_edges: [],
                         node_types: {} });
@@ -101,6 +126,23 @@ const shownColumns = computed(() => {
     `${row.from}.${row.from_column} ${row.to}.${row.to_column}`
       .toLowerCase().includes(needle));
 });
+
+const matches = computed(() => {
+  const needle = nodeQuery.value.trim().toLowerCase();
+  if (!needle) return [];
+  return data.nodes.filter(
+    (id) => String(id).toLowerCase().includes(needle));
+});
+
+const tableNodes = computed(() => data.nodes.map((id) => ({
+  id, type: data.node_types?.[id] || "table",
+})));
+
+function focusMatch(id) {
+  if (!id) return;
+  nodeQuery.value = "";
+  selectNode(id);
+}
 
 async function load() {
   loading.value = true;
@@ -170,10 +212,18 @@ onMounted(load);
 .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
             margin-bottom: 8px; }
 .spacer { flex: 1; }
-.meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+.meta { font-size: var(--text-xs); color: var(--odf-muted); margin-bottom: 8px; }
 .focus-chip { margin-left: 8px; padding: 1px 6px; border-radius: 4px;
-              background: #eff6ff; color: #1d4ed8; }
-.muted { color: #94a3b8; font-size: 12px; }
+              background: var(--odf-accent-soft); color: var(--odf-accent); }
+.muted { color: var(--odf-muted); font-size: var(--text-xs); }
 .column-head { display: flex; gap: 8px; align-items: center;
-               margin: 14px 0 8px; font-size: 13px; }
+               margin: 14px 0 8px; font-size: var(--text-sm); }
+.matches { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.matches .el-button + .el-button { margin-left: 0; }
+.match { border: 1px solid var(--odf-rule-soft);
+         background: var(--odf-surface);
+         color: var(--odf-ink); border-radius: var(--radius-sm);
+         padding: 2px 8px; font-size: var(--text-xs); cursor: pointer; }
+.match:hover { border-color: var(--odf-accent);
+               color: var(--odf-accent); }
 </style>
