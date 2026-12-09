@@ -12,6 +12,28 @@ history stack:
 - typing inside an input, textarea or the SQL editor keeps the editor's own
   undo behaviour; the asset-level shortcut ignores those targets.
 
+## Theme and appearance
+
+- Light, dark and system themes are available from the header and workspace
+  settings. The choice is stored in the browser; `system` follows the operating
+  system preference.
+- The theme is applied before the first paint, so the console does not flash a
+  light frame when opened in dark mode.
+- Element Plus surfaces, ECharts and CodeMirror editors follow the same theme
+  tokens; tenant branding only changes the accent and copy.
+
+## Shared canvas selection
+
+Dashboard and application editors share one selection kernel:
+
+- Click, Shift-click and marquee selection; selected widgets show a cobalt
+  outline and a selection toolbar.
+- Drag any selected widget to move the whole group; arrow keys nudge by one
+  grid step, Shift+arrow by a larger step.
+- Copy, paste and duplicate keep relative positions; a layers panel lists
+  widgets and supports reordering and selection.
+- Every selection command goes through the same undo history as manual edits.
+
 ## Pipeline canvas
 
 - Palette entries can be clicked or dragged onto the canvas.

@@ -230,7 +230,7 @@ cp .env.example .env
 | [变更数据捕获](docs/STREAMING.md) | Debezium 数据源与生成的 CDC 管道 |
 | [模板](docs/TEMPLATES.md) | 模型与管道起点 |
 | [运维](docs/OPERATIONS.md) | 保留、死信、数据源限流、系统自检与高可用验证 |
-| [编辑体验](docs/INTERACTION.md) | 撤销/重做、画布复制与布局、画廊、回填预览与运行矩阵 |
+| [编辑体验](docs/INTERACTION.md) | 撤销/重做、共享画布选择、主题、画廊、回填预览与运行矩阵 |
 | [设计系统](DESIGN.md) | 页面壳、字号、间距、圆角、共享组件与检查规则 |
 | [使用指南](docs/USER_GUIDE.zh-CN.md) | 每个控制台页面与操作（另有[英文版](docs/USER_GUIDE.md)） |
 
