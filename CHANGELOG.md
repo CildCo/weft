@@ -7,6 +7,17 @@ All notable changes are documented here. The format follows
 Public versioning restarted at 1.1.0; later releases follow semantic
 versioning. The git history remains available.
 
+## [1.2.2] - 2026-12-10
+
+### Fixed
+
+- The engine job list refreshes every five seconds while a job is pending or
+  running, so a completed Spark job leaves "running" without a manual refresh.
+- The Spark lakehouse profile sets `spark.sql.defaultCatalog` to the Iceberg
+  catalog, so SQL written as `schema.table` resolves without a three-part name.
+- The scheduled audit retention job records its outcome after an apply run;
+  a misplaced local import previously made every apply run fail.
+
 ## [1.2.1] - 2026-12-09
 
 ### Fixed
