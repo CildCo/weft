@@ -22,7 +22,7 @@ External operators can use the same capabilities over MCP.
 <details>
 <summary>Contents</summary>
 
-- [What's new in 1.2.0](#whats-new-in-120)
+- [What's new in 1.2](#whats-new-in-12)
 - [What is Weft?](#what-is-weft)
 - [Explore the console](#explore-the-console)
 - [Why Weft](#why-weft)
@@ -38,10 +38,11 @@ External operators can use the same capabilities over MCP.
 
 </details>
 
-## What's new in 1.2.0
+## What's new in 1.2
 
-Version 1.2.0 turns the console into a complete authoring surface and makes the
-platform easier to operate at scale:
+The 1.2 line turns the console into a complete authoring surface, makes the
+platform easier to operate at scale and closes the gaps found by a
+human-operated console test pass:
 
 - **Author Spark jobs in the console.** Write SQL or Python, or point at a
   prebuilt package. The platform stores the code, mounts it into the cluster
@@ -68,6 +69,14 @@ platform easier to operate at scale:
 - **Faster dashboards.** An optional Redis query cache, parallel widget
   execution with a bounded worker pool, cache and freshness metadata in
   responses, and a benchmark script for cold and warm latency.
+- **Patch releases.** 1.2.1 and 1.2.2 refresh pipeline run history while the
+  drawer is open, report approval submissions to editors, test API drafts
+  before publishing, expand `select *` in visual datasets, refresh active
+  engine jobs, set the Spark default catalog, and record scheduled audit
+  retention runs.
+
+See [release notes](https://github.com/CildCo/weft/releases) for the exact
+changes in each patch.
 
 ## What is Weft?
 
@@ -106,6 +115,7 @@ Chinese from the header switch.
 | ![SQL workbench](docs/images/workbench.png) **SQL workbench.** Read-only queries with governed sources, schema completion, result charts, execution plans, query tabs and CSV export. | ![Metric catalogue](docs/images/metrics.png) **Semantic layer.** A metric catalogue with source dataset, definition, owner, lineage and the dashboards and apps that consume it. |
 | ![Dashboards](docs/images/dashboards.png) **Dashboards.** Cards, charts, tables, maps and text on a 12-column grid, with filters, drill-through, scheduled reports, versioned publish and expiring share links. | ![Data apps](docs/images/apps.png) **Data apps.** Multi-page internal apps with parameters, metric cards, tables, uploads, approval queues and audited forms over published datasets. |
 | ![Data quality](docs/images/quality.png) **Data quality.** Freshness, null, uniqueness, range, enum, drift and schema rules with pass rates, SLA alerts and per-run results. | ![Operations](docs/images/ops.png) **Operations.** Queue and failures, dead-letter replay, alert triage, dependency skips, cost attribution, API calls, run Gantt and audit in one console. |
+| ![Compute engines](docs/images/engines.png) **Compute engines.** Author Spark SQL, Python or a package in the console, choose a resource preset and submit; the list refreshes while a job is active. | ![Lakehouse](docs/images/lakehouse.png) **Lakehouse control plane.** Open an Iceberg table into overview, columns, preview, snapshots, files, partitions, maintenance and governance without leaving the console. |
 
 ## Why Weft
 
@@ -151,20 +161,30 @@ Chinese from the header switch.
 
 ## Integration-tested paths
 
-The current release was exercised end to end through the console against a live
-data plane, including:
+The 1.2.2 release was exercised end to end through the console - a person
+clicking through the UI rather than calling the API - on both a seeded
+workspace and a live data plane:
 
-- Trino/Iceberg datasource query, catalog detail, lakehouse health, snapshots,
-  time travel and a materialised model table.
-- Flink SQL statements through the SQL Gateway and Spark execution profiles.
-- DuckDB and openGauss connectors with datasource tests, metadata sync and
-  governed queries.
-- Airbyte-protocol connectors through the administrator command allowlist.
-- A Kafka source-to-sink pipeline with messages confirmed in the sink topic.
-- DuckDB dataset → metric → dashboard map rendering, contract generation with
-  scheduled check history, and a quality SLA breach raising an alert.
-- Role isolation, retention, datasource limits, dead-letter replay, GraphQL,
-  exports, embeds and mobile navigation.
+- 35 routes visited with no page, console or request errors; viewer, editor,
+  approver, project administrator and platform administrator each checked for
+  visible actions and route guards.
+- A visual dataset authored in the console, submitted for approval, approved
+  and published across two roles, with change history and audit entries.
+- Spark SQL authored in the console, submitted through the Spark Operator and
+  completed; the engine list refreshed from running to succeeded.
+- A lakehouse ingestion pipeline created from a source table, published, run
+  and confirmed when the target table appeared in the catalog.
+- CDC connector detail, pause and resume, plus live Iceberg table and snapshot
+  views.
+- Pipeline runs with live node logs, API draft test and publish, dashboard and
+  app runs, quality rules executed, and governance forms (alert rules, terms,
+  standards, dependencies and contracts) created and removed.
+- Automated coverage: a 1,150+ test backend suite, a 104-test browser suite,
+  37 visual baselines and layout/accessibility audits.
+
+Earlier integration runs also covered Trino/Iceberg queries, Flink SQL through
+the SQL Gateway, DuckDB and openGauss connectors, Airbyte-protocol sources, a
+Kafka source-to-sink pipeline, GraphQL, embeds and mobile navigation.
 
 ## Architecture
 
