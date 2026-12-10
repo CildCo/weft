@@ -62,7 +62,7 @@
   提示“已提交审批”，支持草稿 API 先测后发，展开可视化数据集的 `select *`，
   自动刷新活动中的引擎作业，设置 Spark 默认 catalog，并记录定时审计清理结果。
 
-每个补丁的完整变更见 [Release Notes](https://github.com/CildCo/weft/releases)。
+每个补丁的完整变更见 [发布说明](https://github.com/CildCo/weft/releases)。
 
 ## 平台介绍
 
