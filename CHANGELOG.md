@@ -15,6 +15,8 @@ versioning. The git history remains available.
   running, so a completed Spark job leaves "running" without a manual refresh.
 - The Spark lakehouse profile sets `spark.sql.defaultCatalog` to the Iceberg
   catalog, so SQL written as `schema.table` resolves without a three-part name.
+- The scheduled audit retention job records its outcome after an apply run;
+  a misplaced local import previously made every apply run fail.
 
 ## [1.2.1] - 2026-12-09
 

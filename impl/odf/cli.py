@@ -138,7 +138,6 @@ def main():
                       % (key, row["days"], row["matched"],
                          row["removed"]))
             if args.apply:
-                from odf.services.audit import write_audit
                 write_audit(s, "cli", "prune_data", "retention",
                             {"removed": {k: v["removed"]
                                          for k, v in result.items()

@@ -24,6 +24,27 @@ def _session():
     return s
 
 
+def test_cli_prune_audit_applies_and_records(monkeypatch):
+    from odf import cli
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    old = datetime.now(timezone.utc) - timedelta(days=60)
+    with factory() as s:
+        s.add(AuditLog(id=1, actor="a", action="old", target="x",
+                       detail_json={}, at=old))
+        s.commit()
+
+    monkeypatch.setattr(cli, "SessionLocal", factory)
+    monkeypatch.setattr("sys.argv",
+                        ["odf", "prune-audit", "--days", "30", "--apply"])
+    cli.main()
+
+    with factory() as s:
+        assert [row.action for row in s.query(AuditLog)] == ["prune_audit"]
+
+
 def test_export_and_prune_old_audit(tmp_path):
     s = _session()
     before = datetime.now(timezone.utc) - timedelta(days=30)
