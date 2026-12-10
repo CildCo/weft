@@ -29,6 +29,7 @@ def spark_conf_profile(settings) -> dict:
     conf = {
         prefix: ICEBERG_CATALOG_CLASS,
         "%s.type" % prefix: "rest",
+        "spark.sql.defaultCatalog": catalog,
         "spark.sql.extensions": ICEBERG_EXTENSIONS,
         # Cross-engine reads of Spark-written Parquet need this off.
         "spark.sql.iceberg.vectorization.enabled": "false",

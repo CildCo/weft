@@ -201,7 +201,7 @@
 
 <script setup>
 import ListPage from "../components/ui/ListPage.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, canWrite, errMsg } from "../api";
 import { fmtDate, t } from "../i18n";
@@ -331,10 +331,23 @@ const hasResult = computed(() => {
 });
 
 const ACTIVE = ["pending", "running"];
+let pollTimer = null;
 
 function active(row) {
   return ACTIVE.includes(row.status);
 }
+
+function pollActive() {
+  clearTimeout(pollTimer);
+  if (!rows.value.some((row) => ACTIVE.includes(row.status))) return;
+  pollTimer = setTimeout(async () => {
+    await loadPage();
+    pollActive();
+  }, 5000);
+}
+
+watch(rows, pollActive, { deep: true });
+onBeforeUnmount(() => clearTimeout(pollTimer));
 
 function statusLabel(s) {
   return {

@@ -31,6 +31,7 @@ def test_profile_sets_catalog_and_storage():
     assert conf["spark.sql.catalog.iceberg"] == \
         "org.apache.iceberg.spark.SparkCatalog"
     assert conf["spark.sql.catalog.iceberg.type"] == "rest"
+    assert conf["spark.sql.defaultCatalog"] == "iceberg"
     assert conf["spark.sql.catalog.iceberg.uri"] == \
         "http://nessie.catalog.svc:19120/iceberg"
     assert conf["spark.sql.catalog.iceberg.warehouse"] == "warehouse"
